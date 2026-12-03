@@ -1,11 +1,6 @@
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
 
 
 class Workspace(BaseModel):
-    workspace_id: Optional[str] = None
-    name: str
-    description: str
-    owner_id: Optional[str] = None
-    created_at: Optional[str] = None
-
+    name: str = Field(min_length=1, max_length=100)
+    description: str = Field(max_length=1000)

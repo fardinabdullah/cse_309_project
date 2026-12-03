@@ -1,123 +1,63 @@
-from database.mongodb import workspace_collection
 from datetime import datetime, timezone
-from bson import ObjectId
-from fastapi import HTTPException, status
+
+from fastapi import HTTPException
+
+from database.mongodb import topic_collection, workspace_collection
+from utils import files
+from utils.workspaces import get_owned_workspace, owned_by
 
 
-# CREATE WORKSPACE
-async def create_workspace(data, current_user):
-    
-    # ✅ CHECK FOR DUPLICATE NAME FOR THIS USER
-    existing = await workspace_collection.find_one({
-        "name": data.name,
-        "owner_id": current_user["user_id"]
-    })
-    
-    if existing:
-        print(f"⚠️ DUPLICATE FOUND: {data.name} for user {current_user['user_id']}")
+async def _check_name_is_free(name, current_user, exclude_id=None):
+    query = {"name": name, "owner_id": current_user["user_id"]}
+    if exclude_id:
+        query["_id"] = {"$ne": exclude_id}
+    if await workspace_collection.find_one(query):
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"You already have a workspace named '{data.name}'. Please choose a different name."
+            status_code=400,
+            detail=f"You already have a workspace named '{name}'. Please choose a different name.",
         )
-    
+
+
+async def create_workspace(data, current_user):
+    await _check_name_is_free(data.name, current_user)
     workspace = {
         "name": data.name,
         "description": data.description,
         "owner_id": current_user["user_id"],
-        "created_at": datetime.now(timezone.utc).isoformat()
+        "created_at": datetime.now(timezone.utc).isoformat(),
     }
-    
     result = await workspace_collection.insert_one(workspace)
     workspace["_id"] = str(result.inserted_id)
-    
     return workspace
 
 
-# GET ALL WORKSPACES OF CURRENT USER ONLY
 async def get_workspaces(current_user):
     workspaces = []
-    cursor = workspace_collection.find({
-        "owner_id": current_user["user_id"]
-    })
-    
-    async for workspace in cursor:
+    async for workspace in workspace_collection.find({"owner_id": current_user["user_id"]}):
         workspace["_id"] = str(workspace["_id"])
         workspaces.append(workspace)
-    
     return workspaces
 
 
-# GET ONE WORKSPACE OF CURRENT USER ONLY
 async def get_workspace(workspace_id, current_user):
-    try:
-        workspace = await workspace_collection.find_one({
-            "_id": ObjectId(workspace_id),
-            "owner_id": current_user["user_id"]
-        })
-        
-        if workspace:
-            workspace["_id"] = str(workspace["_id"])
-        
-        return workspace
-    except:
-        return None
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    workspace["_id"] = str(workspace["_id"])
+    return workspace
 
 
-# UPDATE WORKSPACE
 async def update_workspace(workspace_id, data, current_user):
-    
-    # ✅ CHECK FOR DUPLICATE NAME (EXCLUDING CURRENT WORKSPACE)
-    existing = await workspace_collection.find_one({
-        "name": data.name,
-        "owner_id": current_user["user_id"],
-        "_id": {"$ne": ObjectId(workspace_id)}
-    })
-    
-    if existing:
-        print(f"⚠️ DUPLICATE ON UPDATE: {data.name} for user {current_user['user_id']}")
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"You already have another workspace named '{data.name}'. Please choose a different name."
-        )
-    
-    updated = {
-        "name": data.name,
-        "description": data.description
-    }
-    
-    result = await workspace_collection.update_one(
-        {
-            "_id": ObjectId(workspace_id),
-            "owner_id": current_user["user_id"]
-        },
-        {
-            "$set": updated
-        }
+    query = owned_by(workspace_id, current_user)
+    await _check_name_is_free(data.name, current_user, exclude_id=query["_id"])
+    await workspace_collection.update_one(
+        query, {"$set": {"name": data.name, "description": data.description}}
     )
-    
-    if result.matched_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found"
-        )
-    
     return await get_workspace(workspace_id, current_user)
 
 
-# DELETE WORKSPACE
 async def delete_workspace(workspace_id, current_user):
-    result = await workspace_collection.delete_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if result.deleted_count == 0:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Workspace not found"
-        )
-    
-    return {
-        "message": "Workspace deleted successfully",
-        "deleted": True
-    }
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    await workspace_collection.delete_one({"_id": workspace["_id"]})
+    await topic_collection.delete_many({"workspace_id": workspace_id})
+    for item in workspace.get("papers", []) + workspace.get("documents", []):
+        files.remove(item)
+    return {"message": "Workspace deleted successfully", "deleted": True}

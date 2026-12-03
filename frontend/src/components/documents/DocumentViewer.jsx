@@ -1,50 +1,36 @@
 import { useState, useEffect } from 'react';
-import { FiArrowLeft, FiDownload, FiEye } from 'react-icons/fi';
-import { DOCUMENTS_URL } from '../../api/config';
+import { FiArrowLeft, FiDownload } from 'react-icons/fi';
+import { getDocumentFile } from '../../api/documentApi';
+import { errorMessage } from '../../api/client';
 
 function DocumentViewer({ document, workspaceId, onBack }) {
     const [fileUrl, setFileUrl] = useState(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
 
-    const docId = document._id || document.file_id;
-
     useEffect(() => {
-        loadDocument();
-    }, []);
+        let cancelled = false;
+        let url = null;
 
-    const loadDocument = async () => {
-        setLoading(true);
-        setError(null);
-        
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(
-                `${DOCUMENTS_URL}/view/${docId}?workspace_id=${workspaceId}`,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                }
-            );
-            
-            if (!response.ok) {
-                const errorData = await response.json();
-                setError(errorData.detail || 'Failed to load document');
-                setLoading(false);
-                return;
-            }
-            
-            const blob = await response.blob();
-            const url = URL.createObjectURL(blob);
-            setFileUrl(url);
-        } catch (error) {
-            console.error('Load document error:', error);
-            setError('Failed to load document');
-        } finally {
-            setLoading(false);
-        }
-    };
+        getDocumentFile(workspaceId, document.file_id)
+            .then((blob) => {
+                if (cancelled) return;
+                url = URL.createObjectURL(blob);
+                setFileUrl(url);
+            })
+            .catch((error) => {
+                if (cancelled) return;
+                setError(error.response?.status === 404
+                    ? 'This file is no longer on the server.'
+                    : errorMessage(error, 'Failed to load document'));
+            })
+            .finally(() => !cancelled && setLoading(false));
+
+        return () => {
+            cancelled = true;
+            if (url) URL.revokeObjectURL(url);
+        };
+    }, [workspaceId, document.file_id]);
 
     const getFileIcon = (type) => {
         const icons = {
@@ -105,8 +91,7 @@ function DocumentViewer({ document, workspaceId, onBack }) {
                 </div>
                 <div className="viewer-content">
                     <div className="error-text">
-                        <p>❌ {error}</p>
-                        <button onClick={loadDocument} className="retry-btn">Retry</button>
+                        <p>{error}</p>
                     </div>
                 </div>
             </div>
@@ -115,24 +100,6 @@ function DocumentViewer({ document, workspaceId, onBack }) {
 
     // Determine what to render based on file type
     const renderPreview = () => {
-        if (!fileUrl) {
-            return (
-                <div className="default-preview">
-                    <div className="file-icon-large">{getFileIcon(document.file_type)}</div>
-                    <h3>{document.name || document.filename}</h3>
-                    <p>File type: {getFileTypeLabel(document.file_type)}</p>
-                    <a 
-                        href={`${DOCUMENTS_URL}/view/${docId}?workspace_id=${workspaceId}`}
-                        className="download-file-btn"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                    >
-                        <FiDownload /> Download File
-                    </a>
-                </div>
-            );
-        }
-
         // Image preview
         if (document.file_type === 'image') {
             return (
@@ -192,14 +159,6 @@ function DocumentViewer({ document, workspaceId, onBack }) {
                         >
                             <FiDownload /> Download to View
                         </a>
-                        <a 
-                            href={`${DOCUMENTS_URL}/view/${docId}?workspace_id=${workspaceId}`}
-                            className="open-in-new-btn"
-                            target="_blank"
-                            rel="noopener noreferrer"
-                        >
-                            Open in New Tab
-                        </a>
                     </div>
                 </div>
             );
@@ -236,7 +195,7 @@ function DocumentViewer({ document, workspaceId, onBack }) {
                     </p>
                 </div>
                 <a 
-                    href={fileUrl || `${DOCUMENTS_URL}/view/${docId}?workspace_id=${workspaceId}`}
+                    href={fileUrl}
                     download={document.filename}
                     className="download-btn"
                     target="_blank"

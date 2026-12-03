@@ -1,0 +1,258 @@
+/* Dashboards, upload forms and lists shared by the paper and document views */
+
+.paper-dashboard,
+.document-dashboard,
+.paper-list,
+.paper-search .result-item {
+    color: #cbd5e1;
+}
+
+.document-dashboard,
+.dashboard-loading,
+.dashboard-empty,
+.doc-dashboard-loading,
+.doc-dashboard-empty {
+    background: rgba(18, 18, 30, 0.6);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 16px;
+    padding: 24px;
+    margin-bottom: 24px;
+    color: #94a3b8;
+}
+
+.document-dashboard h3,
+.document-dashboard h4,
+.topics-summary h4 {
+    color: #e2e8f0;
+    font-weight: 600;
+    margin-bottom: 12px;
+}
+
+.dashboard-two-col {
+    display: grid;
+    grid-template-columns: 3fr 2fr;
+    gap: 32px;
+}
+
+.dashboard-stats,
+.doc-stats-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
+.stat-item,
+.doc-stat-item {
+    display: flex;
+    flex-direction: column;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.03);
+}
+
+.stat-item .stat-number,
+.doc-stat-item .stat-number {
+    color: #60a5fa;
+    font-size: 26px;
+    font-weight: 700;
+}
+
+.stat-item .stat-label,
+.doc-stat-item .stat-label {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.breakdown-tag-list,
+.doc-type-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 16px;
+}
+
+.breakdown-tag,
+.doc-type-tag,
+.paper-count-badge,
+.paper-pages-badge {
+    padding: 4px 10px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    color: #cbd5e1;
+    font-size: 13px;
+}
+
+.tag-count,
+.doc-recent-version,
+.topic-count {
+    color: #60a5fa;
+    margin-left: 4px;
+}
+
+.doc-recent-item,
+.topic-stat-item,
+.topic-category-header,
+.topic-paper-link {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    border-radius: 8px;
+}
+
+.topic-stat-item,
+.topic-category-header,
+.topic-paper-link {
+    cursor: pointer;
+}
+
+.topic-stat-item:hover,
+.topic-category-header:hover,
+.topic-paper-link:hover {
+    background: rgba(255, 255, 255, 0.05);
+}
+
+.topic-label,
+.paper-link-title,
+.doc-recent-name {
+    flex: 1;
+}
+
+.topic-category-header {
+    justify-content: space-between;
+}
+
+.topic-items {
+    padding: 4px 12px 8px;
+}
+
+.topic-item-name {
+    color: #f1f5f9;
+    font-weight: 600;
+}
+
+.paper-link-action,
+.result-text {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+.page-number {
+    color: #60a5fa;
+    margin-right: 8px;
+}
+
+.topics-empty .hint {
+    color: #94a3b8;
+    font-size: 13px;
+}
+
+/* Uploads */
+
+.doi-input,
+.file-input {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.doi-input input {
+    padding: 12px 16px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.04);
+    color: #f1f5f9;
+    font-size: 14px;
+}
+
+.doi-input > button,
+.file-input > button {
+    padding: 12px;
+    border: none;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #2563eb, #3b82f6);
+    color: #ffffff;
+    font: 600 14px 'Inter', sans-serif;
+    cursor: pointer;
+}
+
+.doi-input > button:disabled,
+.file-input > button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.upload-message {
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.05);
+}
+
+/* Paper list */
+
+.paper-list-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+}
+
+.paper-meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    color: #94a3b8;
+    font-size: 13px;
+    margin-top: 4px;
+}
+
+.paper-pages-badge {
+    display: inline-block;
+    margin-top: 8px;
+}
+
+.view-btn,
+.delete-btn {
+    display: flex;
+    padding: 8px;
+    border: none;
+    border-radius: 8px;
+    background: rgba(59, 130, 246, 0.15);
+    color: #60a5fa;
+    cursor: pointer;
+}
+
+.delete-btn {
+    background: rgba(239, 68, 68, 0.15);
+    color: #fca5a5;
+}
+
+/* Viewers */
+
+.paper-reader .pdf-iframe {
+    height: 600px;
+}
+
+.paper-reader .pdf-container:fullscreen .pdf-iframe {
+    height: 100%;
+}
+
+.document-viewer .loading-text,
+.document-viewer .error-text {
+    padding: 48px;
+    text-align: center;
+    color: #94a3b8;
+}
+
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid #60a5fa;
+    outline-offset: 2px;
+}
+
+@media (max-width: 800px) {
+    .dashboard-two-col {
+        grid-template-columns: 1fr;
+    }
+}

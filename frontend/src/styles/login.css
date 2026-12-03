@@ -767,3 +767,6 @@ html, body, #root {
 ::-webkit-scrollbar-thumb:hover {
     background: rgba(255, 255, 255, 0.2);
 }
+.login-page .signup-link {
+    margin-top: 24px;
+}

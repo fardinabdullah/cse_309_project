@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import WorkspaceManager from "./components/WorkspaceManager";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
@@ -32,6 +32,11 @@ function App() {
         setPage("login");
     };
 
+    useEffect(() => {
+        window.addEventListener("session-expired", logout);
+        return () => window.removeEventListener("session-expired", logout);
+    }, []);
+
     // If logged in - show navigation + workspace
     if (isLoggedIn) {
         return (
@@ -55,7 +60,7 @@ function App() {
                         fontWeight: '600',
                         fontSize: '16px'
                     }}>
-                        🚀 Smart Workspace
+                        Smart Workspace
                     </span>
                     <button 
                         onClick={logout}

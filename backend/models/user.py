@@ -1,20 +1,12 @@
-from pydantic import BaseModel, EmailStr
-from typing import Optional
+from pydantic import BaseModel, EmailStr, Field
 
 
 class UserCreate(BaseModel):
-    name: str
+    name: str = Field(min_length=1, max_length=100)
     email: EmailStr
-    password: str
+    password: str = Field(min_length=8, max_length=200)
 
 
 class UserLogin(BaseModel):
     email: EmailStr
     password: str
-
-
-class UserResponse(BaseModel):
-    user_id: Optional[str] = None
-    name: str
-    email: EmailStr
-    created_at: Optional[str] = None

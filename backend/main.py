@@ -1,30 +1,30 @@
-from fastapi import FastAPI
+import logging
+import os
+
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from routes.workspace import router as workspace_router
+from database.mongodb import client
 from routes.auth import router as auth_router
+from routes.documents import router as documents_router
 from routes.paper import router as paper_router
 from routes.reading import router as reading_router
 from routes.topics import router as topics_router
-from routes.documents import router as documents_router
+from routes.workspace import router as workspace_router
 
-app = FastAPI()
+logger = logging.getLogger(__name__)
 
-# CORS Configuration - Allow both localhost and GitHub Pages
+DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://fardinabdullah.github.io"
+
+app = FastAPI(title="Smart Workspace Manager API")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "https://fardinabdullah.github.io",
-        "https://fardinabdullah.github.io/cse_309_project",
-    ],
-    allow_credentials=True,
+    allow_origins=os.getenv("CORS_ORIGINS", DEFAULT_ORIGINS).split(","),
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-# Register all routers
 app.include_router(workspace_router)
 app.include_router(auth_router, prefix="/auth", tags=["Authentication"])
 app.include_router(paper_router)
@@ -32,15 +32,17 @@ app.include_router(reading_router)
 app.include_router(topics_router)
 app.include_router(documents_router)
 
+
 @app.get("/")
 def home():
     return {"message": "Smart Workspace Manager API"}
 
-@app.get("/test-db")
-async def test_db():
-    from database.mongodb import client
+
+@app.get("/health")
+async def health():
     try:
         await client.admin.command("ping")
-        return {"message": "MongoDB connected successfully"}
-    except Exception as e:
-        return {"message": f"MongoDB connection failed: {str(e)}"}
+    except Exception:
+        logger.exception("Database check failed")
+        raise HTTPException(status_code=503, detail="Database unavailable")
+    return {"status": "ok"}

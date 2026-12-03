@@ -1,18 +1,16 @@
 import { useState } from "react";
-import axios from "axios";
 import { 
-    FiUser, 
-    FiMail, 
-    FiLock, 
+    FiFolder, 
     FiAlertCircle,
     FiEye,
     FiEyeOff,
     FiArrowRight,
-    FiUsers,
-    FiZap
+    FiSearch,
+    FiBookOpen
 } from "react-icons/fi";
 import "../../styles/login.css";
-import { AUTH_URL } from "../../api/config";
+import { signup } from "../../api/authApi";
+import { errorMessage } from "../../api/client";
 
 function Signup({ onSwitchToLogin }) {
     const [formData, setFormData] = useState({
@@ -41,22 +39,19 @@ function Signup({ onSwitchToLogin }) {
             return;
         }
 
-        if (formData.password.length < 6) {
-            setError("Password must be at least 6 characters");
+        if (formData.password.length < 8) {
+            setError("Password must be at least 8 characters");
             return;
         }
 
         setLoading(true);
 
         try {
-            const response = await axios.post(
-                `${AUTH_URL}/signup`,
-                {
-                    name: formData.name,
-                    email: formData.email,
-                    password: formData.password
-                }
-            );
+            await signup({
+                name: formData.name,
+                email: formData.email,
+                password: formData.password
+            });
 
             setLoading(false);
             
@@ -65,8 +60,7 @@ function Signup({ onSwitchToLogin }) {
             }
 
         } catch (error) {
-            console.log(error);
-            setError(error.response?.data?.detail || "Signup failed. Please try again.");
+            setError(errorMessage(error, "Signup failed. Please try again."));
             setLoading(false);
         }
     };
@@ -83,27 +77,26 @@ function Signup({ onSwitchToLogin }) {
 
                 <h1>Smart Workspace Manager</h1>
                 <p className="tagline">
-                    Join thousands of researchers and professionals 
-                    organizing their work efficiently.
+                    Keep your research papers and documents in one place.
                 </p>
 
                 <div className="features">
                     <div className="feature-item">
-                        <span className="icon blue"><FiUser size={18} /></span>
+                        <span className="icon blue"><FiFolder size={18} /></span>
                         <span>
-                            <strong>Free to start</strong> — No credit card required
+                            <strong>Workspaces</strong>: group papers and documents by project
                         </span>
                     </div>
                     <div className="feature-item">
-                        <span className="icon purple"><FiZap size={18} /></span>
+                        <span className="icon purple"><FiSearch size={18} /></span>
                         <span>
-                            <strong>AI-Powered</strong> — Smart workspace management
+                            <strong>Full-text search</strong>: search inside all your PDFs at once
                         </span>
                     </div>
                     <div className="feature-item">
-                        <span className="icon green"><FiUsers size={18} /></span>
+                        <span className="icon green"><FiBookOpen size={18} /></span>
                         <span>
-                            <strong>Team Ready</strong> — Collaborate with your team
+                            <strong>Reading progress</strong>: pick up where you left off
                         </span>
                     </div>
                 </div>
@@ -112,8 +105,8 @@ function Signup({ onSwitchToLogin }) {
             <div className="login-card">
                 <div className="card-header">
                     <div className="greeting">CREATE ACCOUNT</div>
-                    <h2>Get started for free</h2>
-                    <p className="subtitle">Join the Smart Workspace community</p>
+                    <h2>Create your account</h2>
+                    <p className="subtitle">Your workspaces are private to you</p>
                 </div>
 
                 {error && (
@@ -154,7 +147,7 @@ function Signup({ onSwitchToLogin }) {
                             <input
                                 type={showPassword ? "text" : "password"}
                                 name="password"
-                                placeholder="Create a password (min 6 chars)"
+                                placeholder="Create a password (min 8 chars)"
                                 value={formData.password}
                                 onChange={handleChange}
                                 required

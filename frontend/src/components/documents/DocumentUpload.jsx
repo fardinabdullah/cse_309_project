@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorMessage } from '../../api/client';
 import { FiUpload, FiFile, FiX } from 'react-icons/fi';
 import { uploadDocument, bulkUploadDocuments } from '../../api/documentApi';
 
@@ -25,11 +26,11 @@ function DocumentUpload({ workspaceId, onUploadComplete }) {
             } else {
                 response = await uploadDocument(workspaceId, files[0]);
             }
-            setMessage(`✅ ${response.message}`);
+            setMessage(`${response.message}`);
             setFiles([]);
             if (onUploadComplete) onUploadComplete(response);
         } catch (error) {
-            setMessage(`❌ Upload failed: ${error.response?.data?.detail || error.message}`);
+            setMessage(`Upload failed: ${errorMessage(error, 'Please try again.')}`);
         } finally {
             setIsUploading(false);
         }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { FiPlus, FiEdit2, FiTrash2, FiFolder, FiUsers, FiGrid, FiX, FiAlertCircle, FiFileText, FiBook } from "react-icons/fi";
+import { FiPlus, FiEdit2, FiTrash2, FiFolder, FiGrid, FiX, FiAlertCircle, FiFileText, FiBook } from "react-icons/fi";
 import { createWorkspace, getWorkspaces, deleteWorkspace, updateWorkspace, getWorkspace } from "../api/workspaceApi";
+import { errorMessage } from "../api/client";
 import "../styles/workspace.css";
 
 // Paper Components
@@ -18,6 +19,7 @@ import DocumentViewer from './documents/DocumentViewer';
 
 import "../styles/papers.css";
 import "../styles/documents.css";
+import "../styles/panels.css";
 
 function WorkspaceManager() {
     const [workspaces, setWorkspaces] = useState([]);
@@ -38,10 +40,6 @@ function WorkspaceManager() {
     const [showDocumentViewer, setShowDocumentViewer] = useState(false);
     const [selectedDocument, setSelectedDocument] = useState(null);
 
-    useEffect(() => {
-        loadWorkspaces();
-    }, []);
-
     const scrollToNotification = () => {
         setTimeout(() => {
             const notification = document.querySelector('.notification');
@@ -56,10 +54,15 @@ function WorkspaceManager() {
             const data = await getWorkspaces();
             setWorkspaces(data || []);
         } catch (error) {
-            console.log("LOAD WORKSPACE ERROR:", error);
-            setWorkspaces([]);
+            setError(errorMessage(error, "Could not load your workspaces."));
         }
     };
+
+    useEffect(() => {
+        getWorkspaces()
+            .then(setWorkspaces)
+            .catch((error) => setError(errorMessage(error, "Could not load your workspaces.")));
+    }, []);
 
     const handleChange = (e) => {
         const { name, value } = e.target;
@@ -100,16 +103,7 @@ function WorkspaceManager() {
             setFormData({ name: "", description: "" });
             await loadWorkspaces();
         } catch (error) {
-            console.log("CREATE/UPDATE ERROR:", error);
-            let errorMsg = "Failed to save workspace. Please try again.";
-            if (error.response) {
-                if (error.response.data && error.response.data.detail) {
-                    errorMsg = error.response.data.detail;
-                }
-            } else if (error.request) {
-                errorMsg = "No response from server. Please check your connection.";
-            }
-            setError(errorMsg);
+            setError(errorMessage(error, "Failed to save workspace. Please try again."));
             scrollToNotification();
         } finally {
             setLoading(false);
@@ -132,12 +126,7 @@ function WorkspaceManager() {
             scrollToNotification();
             setTimeout(() => setSuccess(""), 3000);
         } catch (error) {
-            console.log("DELETE ERROR:", error);
-            let errorMsg = "Failed to delete workspace.";
-            if (error.response?.data?.detail) {
-                errorMsg = error.response.data.detail;
-            }
-            setError(errorMsg);
+            setError(errorMessage(error, "Failed to delete workspace."));
             scrollToNotification();
             setTimeout(() => setError(""), 4000);
         }
@@ -226,7 +215,6 @@ function WorkspaceManager() {
     };
 
     const handlePaperClick = (paper) => {
-        console.log('Opening paper:', paper.title);
         setSelectedPaper(paper);
         setShowReader(true);
     };
@@ -237,24 +225,19 @@ function WorkspaceManager() {
     };
 
     const handleTopicClick = (paperId) => {
-        console.log('Topic clicked - Opening paper:', paperId);
-        
         const papers = selectedWorkspace?.papers || [];
         const paper = papers.find(p => (p._id || p.file_id) === paperId);
         
         if (paper) {
-            console.log('Found paper:', paper.title);
             setSelectedPaper(paper);
             setShowReader(true);
         } else {
-            console.log('Paper not found with ID:', paperId);
             alert('Paper not found. It may have been deleted.');
         }
     };
 
     // Document Viewer Handlers
     const handleDocumentClick = (document) => {
-        console.log('Opening document:', document.name || document.filename);
         setSelectedDocument(document);
         setShowDocumentViewer(true);
     };
@@ -502,6 +485,7 @@ function WorkspaceManager() {
 
                         <PaperDashboard 
                             workspaceId={selectedWorkspaceId} 
+                            paperCount={selectedWorkspace?.papers?.length || 0}
                             onTopicClick={handleTopicClick}
                         />
 
@@ -510,7 +494,7 @@ function WorkspaceManager() {
                             onUploadComplete={handlePaperUploadComplete}
                         />
 
-                        <PaperSearch workspaceId={selectedWorkspaceId} />
+                        <PaperSearch workspaceId={selectedWorkspaceId} onPaperOpen={handleTopicClick} />
 
                         <PaperList 
                             papers={selectedWorkspace?.papers || []} 
@@ -545,7 +529,10 @@ function WorkspaceManager() {
                             </button>
                         </div>
 
-                        <DocumentDashboard workspaceId={selectedWorkspaceId} />
+                        <DocumentDashboard
+                            workspaceId={selectedWorkspaceId}
+                            documentCount={selectedWorkspace?.documents?.length || 0}
+                        />
 
                         <DocumentUpload 
                             workspaceId={selectedWorkspaceId} 
@@ -620,14 +607,6 @@ function WorkspaceManager() {
                                             </small>
                                         </div>
 
-                                        <div className="card-footer">
-                                            <span className="owner-tag">
-                                                <FiUsers size={12} /> {workspace.owner_id || "Unknown Owner"}
-                                            </span>
-                                            <span className="workspace-id">
-                                                ID: {workspace._id.slice(-8)}
-                                            </span>
-                                        </div>
                                     </div>
                                 ))}
                             </div>

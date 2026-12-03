@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { errorMessage } from '../../api/client';
 import { FiUpload, FiFile, FiLink, FiX } from 'react-icons/fi';
 import { uploadPaper, bulkUploadPapers, importFromDOI } from '../../api/paperApi';
 
@@ -26,11 +27,11 @@ function PaperUpload({ workspaceId, onUploadComplete }) {
             } else {
                 response = await uploadPaper(workspaceId, files[0]);
             }
-            setMessage(`✅ ${response.message}`);
+            setMessage(`${response.message}`);
             setFiles([]);
             if (onUploadComplete) onUploadComplete(response);
         } catch (error) {
-            setMessage(`❌ Upload failed: ${error.response?.data?.detail || error.message}`);
+            setMessage(`Upload failed: ${errorMessage(error, 'Please try again.')}`);
         } finally {
             setIsUploading(false);
         }
@@ -43,11 +44,11 @@ function PaperUpload({ workspaceId, onUploadComplete }) {
 
         try {
             const response = await importFromDOI(workspaceId, doi);
-            setMessage(`✅ ${response.message}`);
+            setMessage(`${response.message}`);
             setDoi('');
             if (onUploadComplete) onUploadComplete(response);
         } catch (error) {
-            setMessage(`❌ DOI import failed: ${error.response?.data?.detail || error.message}`);
+            setMessage(`DOI import failed: ${errorMessage(error, 'Please try again.')}`);
         } finally {
             setIsUploading(false);
         }
@@ -55,7 +56,7 @@ function PaperUpload({ workspaceId, onUploadComplete }) {
 
     return (
         <div className="paper-upload">
-            <h3>📄 Add Research Paper</h3>
+            <h3>Add a paper</h3>
             
             <div className="upload-tabs">
                 <button className={uploadType === 'file' ? 'active' : ''} onClick={() => { setUploadType('file'); setMessage(''); }}>

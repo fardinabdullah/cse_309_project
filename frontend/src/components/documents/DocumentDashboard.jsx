@@ -1,27 +1,27 @@
 import { useEffect, useState } from 'react';
 import { getDocumentDashboard } from '../../api/documentApi';
 
-function DocumentDashboard({ workspaceId }) {
+function DocumentDashboard({ workspaceId, documentCount }) {
     const [stats, setStats] = useState(null);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        if (workspaceId) {
-            fetchStats();
-        }
-    }, [workspaceId]);
+        let cancelled = false;
 
-    const fetchStats = async () => {
-        setLoading(true);
-        try {
-            const data = await getDocumentDashboard(workspaceId);
-            setStats(data);
-        } catch (error) {
-            console.error('Stats error:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+        const load = async () => {
+            try {
+                const data = await getDocumentDashboard(workspaceId);
+                if (!cancelled) setStats(data);
+            } catch (error) {
+                console.error('Stats error:', error);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
+
+        load();
+        return () => { cancelled = true; };
+    }, [workspaceId, documentCount]);
 
     if (loading) {
         return <div className="doc-dashboard-loading">Loading statistics...</div>;
