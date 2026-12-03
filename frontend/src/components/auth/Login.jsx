@@ -1,18 +1,16 @@
 import { useState } from "react";
-import axios from "axios";
 import { 
     FiFolder, 
-    FiZap, 
-    FiUsers, 
+    FiSearch, 
+    FiBookOpen, 
     FiEye, 
     FiEyeOff,
     FiAlertCircle,
     FiArrowRight
 } from "react-icons/fi";
-import { FcGoogle } from "react-icons/fc";
-import { FaGithub } from "react-icons/fa";
 import "../../styles/login.css";
-import { AUTH_URL } from "../../api/config";
+import { login } from "../../api/authApi";
+import { errorMessage } from "../../api/client";
 
 function Login({ onLogin, onSwitchToSignup }) {
     const [email, setEmail] = useState("");
@@ -20,7 +18,6 @@ function Login({ onLogin, onSwitchToSignup }) {
     const [showPassword, setShowPassword] = useState(false);
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
-    const [rememberMe, setRememberMe] = useState(false);
 
     const handleLogin = async (e) => {
         e.preventDefault();
@@ -28,28 +25,14 @@ function Login({ onLogin, onSwitchToSignup }) {
         setLoading(true);
 
         try {
-            const response = await axios.post(
-                `${AUTH_URL}/login`,
-                {
-                    email,
-                    password
-                }
-            );
-
-            localStorage.setItem("token", response.data.access_token);
-
-            if (rememberMe) {
-                localStorage.setItem("rememberMe", "true");
-            }
-
+            await login({ email, password });
             setLoading(false);
 
             if (onLogin) {
                 onLogin();
             }
         } catch (error) {
-            console.log(error);
-            setError("Invalid email or password");
+            setError(errorMessage(error, "Login failed. Please try again."));
             setLoading(false);
         }
     };
@@ -68,26 +51,26 @@ function Login({ onLogin, onSwitchToSignup }) {
                 <h1>Smart Workspace Manager</h1>
 
                 <p className="tagline">
-                    Organize your research, projects and ideas in a single, powerful workspace.
+                    Keep your research papers and documents in one place.
                 </p>
 
                 <div className="features">
                     <div className="feature-item">
                         <span className="icon blue"><FiFolder size={18} /></span>
                         <span>
-                            <strong>Workspace Management</strong> — Create and organize projects
+                            <strong>Workspaces</strong>: group papers and documents by project
                         </span>
                     </div>
                     <div className="feature-item">
-                        <span className="icon purple"><FiZap size={18} /></span>
+                        <span className="icon purple"><FiSearch size={18} /></span>
                         <span>
-                            <strong>AI-Powered</strong> — Smart insights and automation
+                            <strong>Full-text search</strong>: search inside all your PDFs at once
                         </span>
                     </div>
                     <div className="feature-item">
-                        <span className="icon green"><FiUsers size={18} /></span>
+                        <span className="icon green"><FiBookOpen size={18} /></span>
                         <span>
-                            <strong>Team Collaboration</strong> — Work together seamlessly
+                            <strong>Reading progress</strong>: pick up where you left off
                         </span>
                     </div>
                 </div>
@@ -144,20 +127,6 @@ function Login({ onLogin, onSwitchToSignup }) {
                         </div>
                     </div>
 
-                    <div className="form-options">
-                        <label className="remember-me">
-                            <input
-                                type="checkbox"
-                                checked={rememberMe}
-                                onChange={(e) => setRememberMe(e.target.checked)}
-                            />
-                            Remember me
-                        </label>
-                        <a href="#" className="forgot-link">
-                            Forgot password?
-                        </a>
-                    </div>
-
                     <button
                         className="login-button"
                         type="submit"
@@ -177,21 +146,6 @@ function Login({ onLogin, onSwitchToSignup }) {
                         </span>
                     </button>
                 </form>
-
-                <div className="divider">
-                    <span>OR CONTINUE WITH</span>
-                </div>
-
-                <div className="social-buttons">
-                    <button className="social-btn">
-                        <FcGoogle size={20} />
-                        Google
-                    </button>
-                    <button className="social-btn">
-                        <FaGithub size={20} />
-                        GitHub
-                    </button>
-                </div>
 
                 <p className="signup-link">
                     Don't have an account?{" "}

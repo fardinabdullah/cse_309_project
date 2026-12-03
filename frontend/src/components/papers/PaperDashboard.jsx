@@ -1,44 +1,34 @@
 import { useEffect, useState } from 'react';
-import { getPaperDashboard } from '../../api/paperApi';
-import { TOPICS_URL } from '../../api/config';
+import { getPaperDashboard, getTopics } from '../../api/paperApi';
 
-function PaperDashboard({ workspaceId, onTopicClick }) {
+function PaperDashboard({ workspaceId, paperCount, onTopicClick }) {
     const [stats, setStats] = useState(null);
     const [topics, setTopics] = useState(null);
     const [loading, setLoading] = useState(true);
     const [expandedCategory, setExpandedCategory] = useState(null);
 
     useEffect(() => {
-        if (workspaceId) {
-            fetchDashboard();
-            fetchTopics();
-        }
-    }, [workspaceId]);
+        let cancelled = false;
 
-    const fetchDashboard = async () => {
-        try {
-            const data = await getPaperDashboard(workspaceId);
-            setStats(data);
-        } catch (error) {
-            console.error('Dashboard error:', error);
-        }
-    };
+        const load = async () => {
+            try {
+                const [dashboard, allTopics] = await Promise.all([
+                    getPaperDashboard(workspaceId),
+                    getTopics(workspaceId),
+                ]);
+                if (cancelled) return;
+                setStats(dashboard);
+                setTopics(allTopics);
+            } catch (error) {
+                console.error('Dashboard error:', error);
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
 
-    const fetchTopics = async () => {
-        try {
-            const response = await fetch(`${TOPICS_URL}/all`, {
-                headers: {
-                    'Authorization': `Bearer ${localStorage.getItem('token')}`
-                }
-            });
-            const data = await response.json();
-            setTopics(data);
-        } catch (error) {
-            console.error('Topics error:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
+        load();
+        return () => { cancelled = true; };
+    }, [workspaceId, paperCount]);
 
     const getTopicCount = (category) => {
         if (!topics) return 0;
@@ -64,7 +54,7 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
         }
     };
 
-    // 🔥 Handle paper click - Pass the paper ID up to parent
+    // Handle paper click - Pass the paper ID up to parent
     const handlePaperClick = (paperId) => {
         if (onTopicClick) {
             onTopicClick(paperId);
@@ -91,44 +81,26 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
     const easyCount = getTopicCount('easy');
     const totalTopics = hardCount + moderateCount + easyCount;
 
-    const renderTopicList = (category, label, icon) => {
-        const topicsList = getTopicList(category);
-        if (topicsList.length === 0) return null;
+    const renderTopicList = (category) => {
+        if (expandedCategory !== category) return null;
 
         return (
-            <div className="topic-category-list">
-                <div 
-                    className="topic-category-header"
-                    onClick={() => toggleCategory(category)}
-                >
-                    <span>{icon} {label} ({topicsList.length})</span>
-                    <span className="expand-icon">
-                        {expandedCategory === category ? '▼' : '▶'}
-                    </span>
-                </div>
-                {expandedCategory === category && (
-                    <div className="topic-items">
-                        {topicsList.map((topicName) => {
-                            const papers = getPapersForTopic(category, topicName);
-                            return (
-                                <div key={topicName} className="topic-item-group">
-                                    <div className="topic-item-name">{topicName}</div>
-                                    {papers.map((paper) => (
-                                        <div 
-                                            key={paper.id} 
-                                            className="topic-paper-link"
-                                            onClick={() => handlePaperClick(paper.id)}
-                                        >
-                                            <span className="paper-link-icon">📄</span>
-                                            <span className="paper-link-title">{paper.title}</span>
-                                            <span className="paper-link-action">→ Open</span>
-                                        </div>
-                                    ))}
-                                </div>
-                            );
-                        })}
+            <div className="topic-items">
+                {getTopicList(category).map((topicName) => (
+                    <div key={topicName} className="topic-item-group">
+                        <div className="topic-item-name">{topicName}</div>
+                        {getPapersForTopic(category, topicName).map((paper) => (
+                            <div
+                                key={paper.id}
+                                className="topic-paper-link"
+                                onClick={() => handlePaperClick(paper.id)}
+                            >
+                                <span className="paper-link-title">{paper.title}</span>
+                                <span className="paper-link-action">Open</span>
+                            </div>
+                        ))}
                     </div>
-                )}
+                ))}
             </div>
         );
     };
@@ -150,8 +122,8 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
                             <span className="stat-label">Years Covered</span>
                         </div>
                         <div className="stat-item">
-                            <span className="stat-number">{Object.keys(stats.papers_by_topic || {}).length}</span>
-                            <span className="stat-label">Topics</span>
+                            <span className="stat-number">{totalTopics}</span>
+                            <span className="stat-label">Rated Topics</span>
                         </div>
                     </div>
 
@@ -171,11 +143,11 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
                             </div>
                         )}
 
-                        {stats.most_read_authors && stats.most_read_authors.length > 0 && (
+                        {stats.top_authors && stats.top_authors.length > 0 && (
                             <div>
-                                <h4>Most Read Authors</h4>
+                                <h4>First Authors</h4>
                                 <div className="breakdown-tag-list">
-                                    {stats.most_read_authors.map(([author, count]) => (
+                                    {stats.top_authors.map(([author, count]) => (
                                         <span key={author} className="breakdown-tag">
                                             {author} <span className="tag-count">{count} paper{count > 1 ? 's' : ''}</span>
                                         </span>
@@ -189,7 +161,7 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
                 {/* Right Column - Topics */}
                 <div className="dashboard-right">
                     <div className="topics-summary">
-                        <h4>Your Knowledge Map</h4>
+                        <h4>Topics by Difficulty</h4>
                         {totalTopics > 0 ? (
                             <>
                                 <div className="topic-stat-item hard" onClick={() => toggleCategory('hard')}>
@@ -197,21 +169,19 @@ function PaperDashboard({ workspaceId, onTopicClick }) {
                                     <span className="topic-label">Hard</span>
                                     <span className="topic-count">{hardCount}</span>
                                 </div>
+                                {renderTopicList('hard')}
                                 <div className="topic-stat-item moderate" onClick={() => toggleCategory('moderate')}>
                                     <span className="topic-dot">🟡</span>
                                     <span className="topic-label">Moderate</span>
                                     <span className="topic-count">{moderateCount}</span>
                                 </div>
+                                {renderTopicList('moderate')}
                                 <div className="topic-stat-item easy" onClick={() => toggleCategory('easy')}>
                                     <span className="topic-dot">🟢</span>
                                     <span className="topic-label">Easy</span>
                                     <span className="topic-count">{easyCount}</span>
                                 </div>
-
-                                {/* 🔥 Expanded Topic Lists with Paper Links */}
-                                {renderTopicList('hard', 'Hard', '🔴')}
-                                {renderTopicList('moderate', 'Moderate', '🟡')}
-                                {renderTopicList('easy', 'Easy', '🟢')}
+                                {renderTopicList('easy')}
                             </>
                         ) : (
                             <div className="topics-empty">

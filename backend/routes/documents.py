@@ -1,18 +1,13 @@
-from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
 from typing import List
-from bson import ObjectId
-from datetime import datetime
-import os
 
-from services.document_service import (
-    save_document,
-    create_document_version,
-    get_document_stats,
-    get_document_versions
-)
+from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
+from fastapi.responses import FileResponse
+
 from database.mongodb import workspace_collection
+from services.document_service import build_document, get_document_stats, get_recent_versions
+from utils import files
 from utils.auth_dependency import get_current_user
+from utils.workspaces import find_item, get_owned_workspace, owned_by
 
 router = APIRouter(prefix="/documents", tags=["Documents"])
 
@@ -23,250 +18,70 @@ async def upload_document(
     workspace_id: str = Form(...),
     name: str = Form(None),
     description: str = Form(""),
-    current_user = Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
-    """Upload a single document"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
-    # Save file
-    file_data = save_document(file, workspace_id)
-    
-    # Create document
-    doc_name = name or file.filename
-    document = {
-        "name": doc_name,
-        "description": description,
-        "file_type": file_data["file_type"],
-        "file_id": file_data["file_id"],
-        "filename": file_data["filename"],
-        "file_path": file_data["file_path"],
-        "file_size": file_data["file_size"],
-        "current_version": 1,
-        "versions": [{
-            "version": 1,
-            "file_path": file_data["file_path"],
-            "file_size": file_data["file_size"],
-            "uploaded_at": datetime.now().isoformat(),
-            "uploaded_by": current_user["user_id"],
-            "comment": ""
-        }],
-        "uploaded_at": datetime.now().isoformat(),
-        "uploaded_by": current_user["user_id"],
-        "tags": [],
-        "comments": []
-    }
-    
+    await get_owned_workspace(workspace_id, current_user)
+    content = await files.read_upload(file)
+    document = build_document(content, file.filename, current_user["user_id"], name, description)
     await workspace_collection.update_one(
-        {"_id": ObjectId(workspace_id)},
-        {"$push": {"documents": document}}
+        owned_by(workspace_id, current_user), {"$push": {"documents": document}}
     )
-    
     return {"message": "Document uploaded successfully", "document": document}
 
 
 @router.post("/upload/bulk")
 async def bulk_upload_documents(
-    files: List[UploadFile] = File(...),
+    uploads: List[UploadFile] = File(..., alias="files"),
     workspace_id: str = Form(...),
-    current_user = Depends(get_current_user)
+    current_user=Depends(get_current_user),
 ):
-    """Upload multiple documents"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
-    uploaded_docs = []
-    
-    for file in files:
-        file_data = save_document(file, workspace_id)
-        
-        document = {
-            "name": file.filename,
-            "description": "",
-            "file_type": file_data["file_type"],
-            "file_id": file_data["file_id"],
-            "filename": file_data["filename"],
-            "file_path": file_data["file_path"],
-            "file_size": file_data["file_size"],
-            "current_version": 1,
-            "versions": [{
-                "version": 1,
-                "file_path": file_data["file_path"],
-                "file_size": file_data["file_size"],
-                "uploaded_at": datetime.now().isoformat(),
-                "uploaded_by": current_user["user_id"],
-                "comment": ""
-            }],
-            "uploaded_at": datetime.now().isoformat(),
-            "uploaded_by": current_user["user_id"],
-            "tags": [],
-            "comments": []
-        }
-        uploaded_docs.append(document)
-    
+    await get_owned_workspace(workspace_id, current_user)
+    contents = [(await files.read_upload(f), f.filename) for f in uploads]
+    documents = [build_document(c, name, current_user["user_id"]) for c, name in contents]
     await workspace_collection.update_one(
-        {"_id": ObjectId(workspace_id)},
-        {"$push": {"documents": {"$each": uploaded_docs}}}
+        owned_by(workspace_id, current_user), {"$push": {"documents": {"$each": documents}}}
     )
-    
-    return {"message": f"Uploaded {len(uploaded_docs)} documents", "documents": uploaded_docs}
+    return {"message": f"Uploaded {len(documents)} documents", "documents": documents}
 
 
 @router.get("/{workspace_id}")
-async def get_documents(
-    workspace_id: str,
-    current_user = Depends(get_current_user)
-):
-    """Get all documents in a workspace"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
+async def get_documents(workspace_id: str, current_user=Depends(get_current_user)):
+    workspace = await get_owned_workspace(workspace_id, current_user)
     return workspace.get("documents", [])
 
 
 @router.get("/view/{document_id}")
 async def view_document(
     document_id: str,
-    workspace_id: str = Query(..., description="Workspace ID"),
-    current_user = Depends(get_current_user)
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
 ):
-    """View a document"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
-    documents = workspace.get("documents", [])
-    document = None
-    for doc in documents:
-        if doc.get("file_id") == document_id or str(doc.get("_id")) == document_id:
-            document = doc
-            break
-    
-    if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
-    
-    file_path = document.get("file_path")
-    if not file_path or not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="File not found")
-    
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    document = find_item(workspace.get("documents", []), document_id, "Document")
     return FileResponse(
-        file_path,
-        filename=document.get("filename", "document")
+        files.existing_path(document),
+        filename=document["filename"],
+        media_type=files.media_type(document["filename"]),
     )
 
 
 @router.delete("/{document_id}")
 async def delete_document(
     document_id: str,
-    workspace_id: str = Query(..., description="Workspace ID"),
-    current_user = Depends(get_current_user)
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
 ):
-    """Delete a document"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
-    documents = workspace.get("documents", [])
-    updated_docs = []
-    file_path = None
-    
-    for doc in documents:
-        if doc.get("file_id") == document_id or str(doc.get("_id")) == document_id:
-            file_path = doc.get("file_path")
-        else:
-            updated_docs.append(doc)
-    
-    if file_path and os.path.exists(file_path):
-        try:
-            os.remove(file_path)
-        except:
-            pass
-    
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    document = find_item(workspace.get("documents", []), document_id, "Document")
     await workspace_collection.update_one(
-        {"_id": ObjectId(workspace_id)},
-        {"$set": {"documents": updated_docs}}
+        owned_by(workspace_id, current_user), {"$pull": {"documents": {"file_id": document_id}}}
     )
-    
+    files.remove(document)
     return {"message": "Document deleted successfully"}
 
 
 @router.get("/dashboard/{workspace_id}")
-async def get_document_dashboard(
-    workspace_id: str,
-    current_user = Depends(get_current_user)
-):
-    """Get document statistics"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
+async def get_document_dashboard(workspace_id: str, current_user=Depends(get_current_user)):
+    workspace = await get_owned_workspace(workspace_id, current_user)
     documents = workspace.get("documents", [])
-    stats = get_document_stats(documents)
-    versions = get_document_versions(documents)
-    
-    return {
-        "stats": stats,
-        "recent_versions": versions[:5]
-    }
-
-@router.get("/view/{document_id}")
-async def view_document(
-    document_id: str,
-    workspace_id: str = Query(..., description="Workspace ID"),
-    token: str = Query(None, description="Auth token"),
-    current_user = Depends(get_current_user)
-):
-    """View a document"""
-    workspace = await workspace_collection.find_one({
-        "_id": ObjectId(workspace_id),
-        "owner_id": current_user["user_id"]
-    })
-    
-    if not workspace:
-        raise HTTPException(status_code=404, detail="Workspace not found")
-    
-    documents = workspace.get("documents", [])
-    document = None
-    for doc in documents:
-        if doc.get("file_id") == document_id or str(doc.get("_id")) == document_id:
-            document = doc
-            break
-    
-    if not document:
-        raise HTTPException(status_code=404, detail="Document not found")
-    
-    file_path = document.get("file_path")
-    if not file_path or not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail="File not found")
-    
-    return FileResponse(
-        file_path,
-        filename=document.get("filename", "document")
-    )
+    return {"stats": get_document_stats(documents), "recent_versions": get_recent_versions(documents)}

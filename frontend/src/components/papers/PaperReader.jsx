@@ -11,317 +11,123 @@ import {
     FiMinimize
 } from 'react-icons/fi';
 import TopicRating from './TopicRating';
-import { PAPERS_URL, READING_URL } from '../../api/config';
+import { getPaperFile, getProgress, saveProgress, searchInPaper } from '../../api/paperApi';
+import { errorMessage } from '../../api/client';
 
 function PaperReader({ paper, workspaceId, onBack }) {
+    const paperId = paper.file_id;
+    const totalPages = paper.pages || 0;
+
     const [currentPage, setCurrentPage] = useState(1);
-    const [readingData, setReadingData] = useState(null);
+    const [progress, setProgress] = useState(null);
     const [sections, setSections] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [searchResults, setSearchResults] = useState([]);
     const [pdfUrl, setPdfUrl] = useState(null);
-    const [totalPages, setTotalPages] = useState(1);
+    const [pdfError, setPdfError] = useState('');
     const [savingProgress, setSavingProgress] = useState(false);
-    const [saveMessage, setSaveMessage] = useState('');
+    const [saveError, setSaveError] = useState('');
+    const [searchQuery, setSearchQuery] = useState('');
+    const [searchResults, setSearchResults] = useState(null);
+    const [searchError, setSearchError] = useState('');
     const [zoomLevel, setZoomLevel] = useState(100);
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [isReaderOpen, setIsReaderOpen] = useState(false);
-
-    const [pageStartTime, setPageStartTime] = useState(Date.now());
-    const [pageViewedPages, setPageViewedPages] = useState(new Set());
-    const [isScrolling, setIsScrolling] = useState(false);
-    const [scrollTimeout, setScrollTimeout] = useState(null);
-    const [showRating, setShowRating] = useState(true);
-
     const pdfContainerRef = useRef(null);
-    const iframeRef = useRef(null);
-    const paperId = paper._id || paper.file_id || paper.paper_id;
-
-    const pageTimerRef = useRef({});
 
     useEffect(() => {
-        if (paper) {
-            fetchProgress();
-            loadPDF();
-        }
-    }, [paper]);
+        let cancelled = false;
+        let url = null;
 
-    const loadPDF = async () => {
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(
-                `${PAPERS_URL}/view/${paperId}?workspace_id=${workspaceId}`,
-                {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                }
-            );
+        const loadProgress = async () => {
+            try {
+                const data = await getProgress(workspaceId, paperId);
+                if (cancelled) return;
+                setProgress(data.progress);
+                setSections(data.sections);
+                setCurrentPage(data.progress.current_page || 1);
+            } catch (error) {
+                if (!cancelled) setSaveError(errorMessage(error, 'Could not load your progress'));
+            } finally {
+                if (!cancelled) setLoading(false);
+            }
+        };
 
-            if (!response.ok) {
-                const error = await response.json();
-                console.error('PDF load error:', error);
+        const loadPdf = async () => {
+            if (!paper.file_path) {
+                setPdfError('This paper was imported by DOI, so there is no PDF to show.');
                 return;
             }
-
-            const blob = await response.blob();
-            if (!blob.type.includes('pdf')) {
-                console.error('Not a PDF:', blob.type);
-                return;
+            try {
+                const blob = await getPaperFile(workspaceId, paperId);
+                if (cancelled) return;
+                url = URL.createObjectURL(blob);
+                setPdfUrl(url);
+            } catch (error) {
+                if (cancelled) return;
+                setPdfError(error.response?.status === 404
+                    ? 'This PDF is no longer on the server. Upload it again to read it.'
+                    : errorMessage(error, 'Could not load the PDF'));
             }
+        };
 
-            const url = URL.createObjectURL(blob);
-            setPdfUrl(url);
+        loadProgress();
+        loadPdf();
 
-            if (paper.pages && paper.pages > 0) {
-                setTotalPages(paper.pages);
-            }
-        } catch (error) {
-            console.error('Error loading PDF:', error);
-        }
-    };
+        return () => {
+            cancelled = true;
+            if (url) URL.revokeObjectURL(url);
+        };
+    }, [paper, paperId, workspaceId]);
 
-    const fetchProgress = async () => {
-        setLoading(true);
-        try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(
-                `${READING_URL}/progress/${paperId}?workspace_id=${workspaceId}`,
-                {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                }
-            );
+    useEffect(() => {
+        const handleFullscreenChange = () => setIsFullscreen(!!document.fullscreenElement);
+        document.addEventListener('fullscreenchange', handleFullscreenChange);
+        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
+    }, []);
 
-            if (!response.ok) {
-                console.error('Failed to fetch progress:', response.status);
-                return;
-            }
-
-            const data = await response.json();
-            setReadingData(data.progress);
-            setSections(data.sections || []);
-
-            if (data.progress?.current_page) {
-                setCurrentPage(data.progress.current_page);
-            }
-            if (data.progress?.total_pages > 0) {
-                setTotalPages(data.progress.total_pages);
-            }
-        } catch (error) {
-            console.error('Error fetching progress:', error);
-        } finally {
-            setLoading(false);
-        }
-    };
-
-    const saveProgress = async (page) => {
+    const goToPage = async (page) => {
+        setCurrentPage(page);
         setSavingProgress(true);
-        setSaveMessage('');
-
+        setSaveError('');
         try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(
-                `${READING_URL}/progress?paper_id=${paperId}&workspace_id=${workspaceId}&page=${page}`,
-                {
-                    method: 'POST',
-                    headers: {
-                        'Authorization': `Bearer ${token}`,
-                        'Content-Type': 'application/json'
-                    }
-                }
-            );
-
-            if (!response.ok) {
-                const error = await response.json();
-                setSaveMessage('Failed to save progress');
-                return;
-            }
-
-            const data = await response.json();
-            setCurrentPage(page);
-            setReadingData(data.progress);
-            setSaveMessage('Progress saved!');
-            setTimeout(() => setSaveMessage(''), 3000);
+            const data = await saveProgress(workspaceId, paperId, page);
+            setProgress(data.progress);
+            setSections(data.sections);
         } catch (error) {
-            console.error('Error updating progress:', error);
-            setSaveMessage('Error saving progress');
+            setSaveError(errorMessage(error, 'Could not save your progress'));
         } finally {
             setSavingProgress(false);
-        }
-    };
-
-    const goToPage = (page, fromScroll = false) => {
-        const targetPage = Math.max(1, Math.min(totalPages, page));
-        
-        const timeOnPage = (Date.now() - pageStartTime) / 1000;
-        const isReading = timeOnPage >= 45 || pageViewedPages.has(targetPage) || !fromScroll;
-        
-        if (isReading && targetPage !== currentPage) {
-            setPageViewedPages(prev => new Set(prev).add(targetPage));
-            saveProgress(targetPage);
-            pageTimerRef.current[targetPage] = (pageTimerRef.current[targetPage] || 0) + timeOnPage;
-        }
-        
-        setCurrentPage(targetPage);
-        setPageStartTime(Date.now());
-
-        if (iframeRef.current && pdfUrl) {
-            iframeRef.current.src = `${pdfUrl}#page=${targetPage}`;
         }
     };
 
     const zoomIn = () => setZoomLevel(Math.min(200, zoomLevel + 10));
     const zoomOut = () => setZoomLevel(Math.max(50, zoomLevel - 10));
 
-    const toggleFullscreen = async () => {
-        const container = pdfContainerRef.current;
-        if (!container) return;
-
-        if (!document.fullscreenElement) {
-            try {
-                await container.requestFullscreen();
-                setIsFullscreen(true);
-            } catch (err) {
-                console.log('Fullscreen error:', err);
-            }
+    const toggleFullscreen = () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
         } else {
-            try {
-                await document.exitFullscreen();
-                setIsFullscreen(false);
-            } catch (err) {
-                console.log('Exit fullscreen error:', err);
-            }
+            pdfContainerRef.current?.requestFullscreen();
         }
     };
-
-    useEffect(() => {
-        const handleFullscreenChange = () => {
-            setIsFullscreen(!!document.fullscreenElement);
-        };
-        document.addEventListener('fullscreenchange', handleFullscreenChange);
-        return () => document.removeEventListener('fullscreenchange', handleFullscreenChange);
-    }, []);
-
-    const handleIframeScroll = (e) => {
-        try {
-            const iframe = iframeRef.current;
-            if (!iframe) return;
-
-            const scrollY = iframe.contentWindow?.scrollY || 0;
-            const clientHeight = iframe.contentWindow?.innerHeight || 0;
-            
-            if (scrollY > clientHeight * 0.5) {
-                setIsScrolling(true);
-                clearTimeout(scrollTimeout);
-                setScrollTimeout(setTimeout(() => {
-                    const timeOnPage = (Date.now() - pageStartTime) / 1000;
-                    if (timeOnPage > 10 || pageViewedPages.has(currentPage)) {
-                        goToPage(currentPage + 1, true);
-                    }
-                    setIsScrolling(false);
-                }, 500));
-            } else if (scrollY < clientHeight * 0.2) {
-                setIsScrolling(true);
-                clearTimeout(scrollTimeout);
-                setScrollTimeout(setTimeout(() => {
-                    goToPage(currentPage - 1, true);
-                    setIsScrolling(false);
-                }, 500));
-            }
-        } catch (err) {
-            console.log('Scroll tracking limited:', err.message);
-        }
-    };
-
-    useEffect(() => {
-        const iframe = iframeRef.current;
-        if (iframe) {
-            try {
-                iframe.addEventListener('load', () => {
-                    try {
-                        const doc = iframe.contentDocument;
-                        if (doc) {
-                            doc.addEventListener('scroll', handleIframeScroll);
-                            doc.addEventListener('wheel', handleIframeScroll);
-                        }
-                    } catch (e) {
-                        console.log('Cannot attach scroll events:', e.message);
-                    }
-                });
-            } catch (e) {
-                console.log('Cannot attach iframe events:', e.message);
-            }
-        }
-        return () => {
-            if (iframe) {
-                try {
-                    const doc = iframe.contentDocument;
-                    if (doc) {
-                        doc.removeEventListener('scroll', handleIframeScroll);
-                        doc.removeEventListener('wheel', handleIframeScroll);
-                    }
-                } catch (e) {}
-            }
-        };
-    }, [iframeRef.current]);
-
-    useEffect(() => {
-        const interval = setInterval(() => {
-            const timeOnPage = (Date.now() - pageStartTime) / 1000;
-            if (timeOnPage >= 45 && currentPage > 0 && !pageViewedPages.has(currentPage)) {
-                setPageViewedPages(prev => new Set(prev).add(currentPage));
-                saveProgress(currentPage);
-            }
-        }, 10000);
-
-        return () => clearInterval(interval);
-    }, [currentPage, pageStartTime]);
 
     const handleSearch = async () => {
         if (!searchQuery.trim()) return;
+        setSearchError('');
         try {
-            const token = localStorage.getItem('token');
-            const response = await fetch(
-                `${READING_URL}/search/${paperId}?query=${encodeURIComponent(searchQuery)}&workspace_id=${workspaceId}`,
-                {
-                    headers: { 'Authorization': `Bearer ${token}` }
-                }
-            );
-            const data = await response.json();
-            setSearchResults(data.results || []);
+            const data = await searchInPaper(workspaceId, paperId, searchQuery);
+            setSearchResults(data.results);
         } catch (error) {
-            console.error('Search error:', error);
+            setSearchResults(null);
+            setSearchError(errorMessage(error, 'Search failed'));
         }
     };
-
-    const getDifficultyClass = (difficulty) => {
-        if (difficulty === 'hard') return 'hard';
-        if (difficulty === 'moderate') return 'moderate';
-        if (difficulty === 'easy') return 'easy';
-        return 'normal';
-    };
-
-    useEffect(() => {
-        return () => {
-            if (pdfUrl) {
-                URL.revokeObjectURL(pdfUrl);
-            }
-        };
-    }, [pdfUrl]);
-
-    useEffect(() => {
-        if (pdfUrl && iframeRef.current) {
-            iframeRef.current.src = `${pdfUrl}#page=${currentPage}`;
-        }
-    }, [pdfUrl]);
 
     if (loading) {
         return <div className="reader-loading">Loading paper...</div>;
     }
 
-    const progressPercentage = totalPages > 0 ? Math.round((currentPage / totalPages) * 100) : 0;
-    const formattedLastRead = readingData?.last_read
-        ? new Date(readingData.last_read).toLocaleString()
-        : 'Never';
+    const percentage = progress?.progress_percentage || 0;
+    const lastRead = progress?.last_read ? new Date(progress.last_read).toLocaleString() : 'Not started';
 
     return (
         <div className="paper-reader">
@@ -344,25 +150,15 @@ function PaperReader({ paper, workspaceId, onBack }) {
                     <div className="progress-bar-container">
                         <div
                             className="progress-bar-fill"
-                            style={{ width: `${Math.min(progressPercentage, 100)}%` }}
+                            style={{ width: `${percentage}%` }}
                         ></div>
                     </div>
                     <div className="progress-stats">
-                        <span><FiBook /> Page {currentPage || 0} of {totalPages || 0}</span>
-                        <span><FiBarChart2 /> {Math.min(progressPercentage, 100)}% Complete</span>
-                        <span><FiClock /> Last read: {formattedLastRead}</span>
-                        <span style={{ fontSize: '11px', color: '#64748b' }}>
-                            ⏱️ {Math.round((Date.now() - pageStartTime) / 1000)}s on this page
-                        </span>
+                        <span><FiBook /> Page {progress?.current_page || 0} of {totalPages}</span>
+                        <span><FiBarChart2 /> {percentage}% Complete</span>
+                        <span><FiClock /> Last read: {lastRead}</span>
                     </div>
-                    <div style={{ fontSize: '11px', color: '#64748b', marginTop: '4px' }}>
-                        📖 Pages read: {pageViewedPages.size} of {totalPages}
-                    </div>
-                    {saveMessage && (
-                        <div className={`save-message ${saveMessage.includes('Error') ? 'error' : 'success'}`}>
-                            {saveMessage}
-                        </div>
-                    )}
+                    {saveError && <div className="save-message error">{saveError}</div>}
                 </div>
 
                 <div className="sections-card">
@@ -372,12 +168,9 @@ function PaperReader({ paper, workspaceId, onBack }) {
                             {sections.map((section, index) => (
                                 <div key={index} className="section-item">
                                     <span className={`section-status ${section.is_completed ? 'complete' : 'pending'}`}>
-                                        {section.is_completed ? 'Complete' : 'Not Started'}
+                                        {section.is_completed ? 'Complete' : 'Not finished'}
                                     </span>
                                     <span className="section-name">{section.name}</span>
-                                    <span className={`section-difficulty ${getDifficultyClass(section.difficulty)}`}>
-                                        {section.difficulty || 'Normal'}
-                                    </span>
                                 </div>
                             ))}
                         </div>
@@ -410,15 +203,11 @@ function PaperReader({ paper, workspaceId, onBack }) {
                             {isFullscreen ? <FiMinimize /> : <FiMaximize />}
                         </button>
                     </div>
-                    <div style={{ fontSize: '12px', color: '#64748b' }}>
-                        {isScrolling ? '📱 Scrolling...' : '🖱️ Scroll to change pages'}
-                    </div>
                 </div>
 
                 <div className="pdf-container" ref={pdfContainerRef} style={{ position: 'relative' }}>
                     {pdfUrl ? (
                         <iframe
-                            ref={iframeRef}
                             key={pdfUrl + currentPage}
                             src={`${pdfUrl}#page=${currentPage}`}
                             title={paper.title}
@@ -427,6 +216,8 @@ function PaperReader({ paper, workspaceId, onBack }) {
                             className="pdf-iframe"
                             style={{ zoom: zoomLevel / 100 }}
                         />
+                    ) : pdfError ? (
+                        <div className="pdf-loading"><p>{pdfError}</p></div>
                     ) : (
                         <div className="pdf-loading">
                             <div className="loading-spinner"></div>
@@ -437,24 +228,17 @@ function PaperReader({ paper, workspaceId, onBack }) {
 
                 <div className="pdf-controls">
                     <button
-                        onClick={() => goToPage(currentPage - 1, false)}
+                        onClick={() => goToPage(currentPage - 1)}
                         disabled={currentPage <= 1 || savingProgress}
                     >
                         Previous
                     </button>
-                    <span>Page {currentPage || 0} of {totalPages || 0}</span>
+                    <span>Page {totalPages ? currentPage : 0} of {totalPages}</span>
                     <button
-                        onClick={() => goToPage(currentPage + 1, false)}
+                        onClick={() => goToPage(currentPage + 1)}
                         disabled={currentPage >= totalPages || savingProgress}
                     >
                         Next
-                    </button>
-                    <button
-                        onClick={() => saveProgress(currentPage)}
-                        className="save-btn"
-                        disabled={savingProgress}
-                    >
-                        {savingProgress ? 'Saving...' : 'Save Progress'}
                     </button>
                 </div>
             </div>
@@ -474,9 +258,10 @@ function PaperReader({ paper, workspaceId, onBack }) {
                         <FiSearch /> Search
                     </button>
                 </div>
-                {searchResults.length > 0 && (
+                {searchError && <p className="no-results">{searchError}</p>}
+                {searchResults && (
                     <div className="search-results">
-                        <p>Found {searchResults.length} results:</p>
+                        <p>{searchResults.length} {searchResults.length === 1 ? 'result' : 'results'}</p>
                         {searchResults.map((result, i) => (
                             <div key={i} className="search-result-item">
                                 <span className="page-number">Page {result.page}:</span>
@@ -487,19 +272,7 @@ function PaperReader({ paper, workspaceId, onBack }) {
                 )}
             </div>
 
-            {/* 🔥 Topic Rating Section */}
-            {showRating && (
-                <TopicRating 
-                    paperId={paperId}
-                    workspaceId={workspaceId}
-                    section="Current Section"
-                    paperTitle={paper.title || 'Untitled Paper'}
-                    onRated={() => {
-                        setShowRating(false);
-                        // Refresh dashboard data
-                    }}
-                />
-            )}
+            <TopicRating paperId={paperId} workspaceId={workspaceId} />
         </div>
     );
 }

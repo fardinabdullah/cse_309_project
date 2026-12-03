@@ -1,36 +1,30 @@
 import { useState } from 'react';
 import { FiSearch, FiFile, FiExternalLink } from 'react-icons/fi';
 import { searchPapers } from '../../api/paperApi';
-import { PAPERS_URL } from '../../api/config';
+import { errorMessage } from '../../api/client';
 
-function PaperSearch({ workspaceId }) {
+function PaperSearch({ workspaceId, onPaperOpen }) {
     const [query, setQuery] = useState('');
     const [results, setResults] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
     const [hasSearched, setHasSearched] = useState(false);
+    const [error, setError] = useState('');
 
     const handleSearch = async () => {
         if (!query.trim()) return;
         setIsSearching(true);
         setHasSearched(true);
+        setError('');
 
         try {
             const data = await searchPapers(workspaceId, query);
             setResults(data.results || []);
         } catch (error) {
-            console.error('Search error:', error);
+            setResults([]);
+            setError(errorMessage(error, 'Search failed. Please try again.'));
         } finally {
             setIsSearching(false);
         }
-    };
-
-    const handleViewPDF = (paperId) => {
-        if (!paperId) {
-            alert('Paper ID not found');
-            return;
-        }
-        const url = `${PAPERS_URL}/view/${paperId}?workspace_id=${workspaceId}`;
-        window.open(url, '_blank');
     };
 
     return (
@@ -52,6 +46,8 @@ function PaperSearch({ workspaceId }) {
                 <div className="search-results">
                     {isSearching ? (
                         <p>Searching...</p>
+                    ) : error ? (
+                        <p className="no-results">{error}</p>
                     ) : results.length > 0 ? (
                         <>
                             <p className="result-count">Found {results.length} papers matching "{query}"</p>
@@ -65,16 +61,16 @@ function PaperSearch({ workspaceId }) {
                                             gap: '8px',
                                             color: '#60a5fa'
                                         }}
-                                        onClick={() => handleViewPDF(result.paper_id)}
+                                        onClick={() => onPaperOpen(result.paper_id)}
                                     >
                                         <FiFile /> {result.paper_title}
                                         <span style={{ fontSize: '12px', color: '#3b82f6' }}>
-                                            <FiExternalLink /> Click to read PDF
+                                            <FiExternalLink /> Open paper
                                         </span>
                                     </h4>
                                     {result.matches.slice(0, 3).map((match, j) => (
                                         <p key={j} className="match-text">
-                                            📄 Page {match.page}: {match.text?.substring(0, 200)}...
+                                            📄 Page {match.page}: {match.text?.substring(0, 200)}
                                         </p>
                                     ))}
                                     {result.matches.length > 3 && (

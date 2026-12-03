@@ -1,7 +1,6 @@
 import { FiFile, FiTrash2, FiEye } from 'react-icons/fi';
 import { useState } from 'react';
-import { deleteDocument } from '../../api/documentApi';
-import { DOCUMENTS_URL } from '../../api/config';
+import { deleteDocument, getDocumentFile } from '../../api/documentApi';
 
 function DocumentList({ documents, workspaceId, onDocumentDeleted, onDocumentClick }) {
     const [deletingId, setDeletingId] = useState(null);
@@ -15,7 +14,7 @@ function DocumentList({ documents, workspaceId, onDocumentDeleted, onDocumentCli
             if (onDocumentDeleted) {
                 onDocumentDeleted();
             }
-        } catch (error) {
+        } catch {
             alert('Failed to delete');
         } finally {
             setDeletingId(null);
@@ -24,26 +23,8 @@ function DocumentList({ documents, workspaceId, onDocumentDeleted, onDocumentCli
 
     // View document with authentication
     const handleView = async (doc) => {
-        const docId = doc._id || doc.file_id;
-        const token = localStorage.getItem('token');
-        
         try {
-            const response = await fetch(
-                `${DOCUMENTS_URL}/view/${docId}?workspace_id=${workspaceId}`,
-                {
-                    headers: {
-                        'Authorization': `Bearer ${token}`
-                    }
-                }
-            );
-            
-            if (!response.ok) {
-                const error = await response.json();
-                alert('Error: ' + (error.detail || 'Failed to load document'));
-                return;
-            }
-            
-            const blob = await response.blob();
+            const blob = await getDocumentFile(workspaceId, doc.file_id);
             const url = URL.createObjectURL(blob);
             window.open(url, '_blank');
         } catch (error) {
