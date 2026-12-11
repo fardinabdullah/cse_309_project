@@ -1,15 +1,19 @@
+import uuid
 from datetime import datetime, timezone
 from typing import List
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Response, UploadFile
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import FileResponse
 
 from database.mongodb import topic_collection, workspace_collection
+from models.paper import NoteCreate, PaperUpdate
 from services.paper_service import (
     calculate_dashboard_stats,
-    extract_metadata_from_pdf,
+    extract_metadata,
+    fetch_arxiv,
     fetch_doi_metadata,
+    parse_arxiv_id,
+    read_pages,
     search_across_papers,
 )
 from utils import files
@@ -17,6 +21,12 @@ from utils.auth_dependency import get_current_user
 from utils.workspaces import find_item, get_owned_workspace, owned_by
 
 router = APIRouter(prefix="/papers", tags=["Papers"])
+
+UNKNOWN = "Unknown"
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).isoformat()
 
 
 async def read_pdf(file: UploadFile) -> bytes:
@@ -26,15 +36,27 @@ async def read_pdf(file: UploadFile) -> bytes:
     return content
 
 
-async def build_paper(content: bytes, filename: str, user_id: str) -> dict:
-    stored = files.store(content, filename)
-    metadata = await run_in_threadpool(extract_metadata_from_pdf, stored["file_path"])
+async def build_paper(content: bytes, filename: str, user_id: str, known: dict | None = None) -> dict:
+    """Store the PDF and its page text. Details in `known` replace the guessed ones."""
+    pages = await run_in_threadpool(read_pages, content)
+    metadata = extract_metadata(pages)
+    metadata.update({k: v for k, v in (known or {}).items() if v})
+    stored = await files.store(content, filename, user_id, pages)
     return {
         **stored,
         **metadata,
-        "uploaded_at": datetime.now(timezone.utc).isoformat(),
+        "status": "to_read",
+        "tags": [],
+        "notes": [],
+        "uploaded_at": now(),
         "uploaded_by": user_id,
     }
+
+
+async def add_papers(workspace_id: str, user: dict, papers: list[dict]) -> None:
+    await workspace_collection.update_one(
+        owned_by(workspace_id, user), {"$push": {"papers": {"$each": papers}}}
+    )
 
 
 @router.post("/upload")
@@ -45,9 +67,7 @@ async def upload_paper(
 ):
     await get_owned_workspace(workspace_id, current_user)
     paper = await build_paper(await read_pdf(file), file.filename, current_user["user_id"])
-    await workspace_collection.update_one(
-        owned_by(workspace_id, current_user), {"$push": {"papers": paper}}
-    )
+    await add_papers(workspace_id, current_user, [paper])
     return {"message": "Paper uploaded successfully", "paper": paper}
 
 
@@ -60,10 +80,30 @@ async def bulk_upload_papers(
     await get_owned_workspace(workspace_id, current_user)
     contents = [(await read_pdf(f), f.filename) for f in uploads]
     papers = [await build_paper(c, name, current_user["user_id"]) for c, name in contents]
-    await workspace_collection.update_one(
-        owned_by(workspace_id, current_user), {"$push": {"papers": {"$each": papers}}}
-    )
+    await add_papers(workspace_id, current_user, papers)
     return {"message": f"Uploaded {len(papers)} papers", "papers": papers}
+
+
+def check_not_already_added(workspace: dict, field: str, value: str) -> None:
+    if any((p.get(field) or "").lower() == value.lower() for p in workspace.get("papers", [])):
+        raise HTTPException(status_code=409, detail="This paper is already in the workspace")
+
+
+@router.post("/import/arxiv")
+async def import_from_arxiv(
+    arxiv_id: str = Form(...),
+    workspace_id: str = Form(...),
+    current_user=Depends(get_current_user),
+):
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    arxiv_id = parse_arxiv_id(arxiv_id)
+    check_not_already_added(workspace, "arxiv_id", arxiv_id)
+    details, content = await fetch_arxiv(arxiv_id)
+    files.check_size(content)
+    paper = await build_paper(content, f"{arxiv_id.replace('/', '_')}.pdf",
+                              current_user["user_id"], details)
+    await add_papers(workspace_id, current_user, [paper])
+    return {"message": "Paper imported from arXiv", "paper": paper}
 
 
 @router.post("/import/doi")
@@ -72,15 +112,12 @@ async def import_from_doi(
     workspace_id: str = Form(...),
     current_user=Depends(get_current_user),
 ):
-    await get_owned_workspace(workspace_id, current_user)
-    paper = {
-        **await fetch_doi_metadata(doi),
-        "uploaded_at": datetime.now(timezone.utc).isoformat(),
-        "uploaded_by": current_user["user_id"],
-    }
-    await workspace_collection.update_one(
-        owned_by(workspace_id, current_user), {"$push": {"papers": paper}}
-    )
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    details = await fetch_doi_metadata(doi)
+    check_not_already_added(workspace, "doi", details["doi"])
+    paper = {**details, "status": "to_read", "tags": [], "notes": [],
+             "uploaded_at": now(), "uploaded_by": current_user["user_id"]}
+    await add_papers(workspace_id, current_user, [paper])
     return {"message": "Paper imported from DOI", "paper": paper}
 
 
@@ -91,7 +128,8 @@ async def search_papers(
     current_user=Depends(get_current_user),
 ):
     workspace = await get_owned_workspace(workspace_id, current_user)
-    results = await run_in_threadpool(search_across_papers, workspace.get("papers", []), query)
+    papers = workspace.get("papers", [])
+    results = search_across_papers(papers, await files.page_texts(papers), query)
     return {"query": query, "total_results": len(results), "results": results}
 
 
@@ -103,9 +141,86 @@ async def view_paper(
 ):
     workspace = await get_owned_workspace(workspace_id, current_user)
     paper = find_item(workspace.get("papers", []), paper_id, "Paper")
-    return FileResponse(
-        files.existing_path(paper), media_type="application/pdf", filename=paper["filename"]
+    return Response(
+        await files.load(paper),
+        media_type="application/pdf",
+        headers={"Content-Disposition": "inline"},
     )
+
+
+def paper_query(workspace_id: str, user: dict, paper_id: str) -> dict:
+    return {**owned_by(workspace_id, user), "papers.file_id": paper_id}
+
+
+@router.patch("/{paper_id}")
+async def update_paper(
+    paper_id: str,
+    changes: PaperUpdate,
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
+):
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    paper = find_item(workspace.get("papers", []), paper_id, "Paper")
+    fields = changes.model_dump(exclude_none=True)
+    for name in ("title", "authors", "year", "journal"):
+        if name in fields:
+            fields[name] = fields[name].strip() or UNKNOWN
+    if "tags" in fields:
+        # Keep the first spelling of each tag, ignoring case and blanks
+        seen, tags = set(), []
+        for tag in (t.strip()[:40] for t in fields["tags"]):
+            if tag and tag.lower() not in seen:
+                seen.add(tag.lower())
+                tags.append(tag)
+        fields["tags"] = tags
+    if fields:
+        await workspace_collection.update_one(
+            paper_query(workspace_id, current_user, paper_id),
+            {"$set": {f"papers.$.{name}": value for name, value in fields.items()}},
+        )
+    if "title" in fields:
+        await topic_collection.update_many(
+            {"workspace_id": workspace_id, "papers.id": paper_id},
+            {"$set": {"papers.$.title": fields["title"]}},
+        )
+    return {"message": "Paper updated", "paper": {**paper, **fields}}
+
+
+async def save_notes(workspace_id: str, user: dict, paper_id: str, notes: list[dict]) -> None:
+    await workspace_collection.update_one(
+        paper_query(workspace_id, user, paper_id), {"$set": {"papers.$.notes": notes}}
+    )
+
+
+@router.post("/{paper_id}/notes")
+async def add_note(
+    paper_id: str,
+    note: NoteCreate,
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
+):
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    paper = find_item(workspace.get("papers", []), paper_id, "Paper")
+    saved = {"id": str(uuid.uuid4()), "text": note.text.strip(), "page": note.page, "created_at": now()}
+    await save_notes(workspace_id, current_user, paper_id, paper.get("notes", []) + [saved])
+    return {"message": "Note saved", "note": saved}
+
+
+@router.delete("/{paper_id}/notes/{note_id}")
+async def delete_note(
+    paper_id: str,
+    note_id: str,
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
+):
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    paper = find_item(workspace.get("papers", []), paper_id, "Paper")
+    notes = paper.get("notes", [])
+    kept = [n for n in notes if n.get("id") != note_id]
+    if len(kept) == len(notes):
+        raise HTTPException(status_code=404, detail="Note not found")
+    await save_notes(workspace_id, current_user, paper_id, kept)
+    return {"message": "Note deleted"}
 
 
 @router.delete("/{paper_id}")
@@ -122,7 +237,7 @@ async def delete_paper(
     await topic_collection.update_many(
         {"workspace_id": workspace_id}, {"$pull": {"papers": {"id": paper_id}}}
     )
-    files.remove(paper)
+    await files.remove([paper])
     return {"message": "Paper deleted successfully", "deleted": True}
 
 

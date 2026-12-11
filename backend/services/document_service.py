@@ -23,9 +23,9 @@ def get_file_type(filename: str) -> str:
     return "other"
 
 
-def build_document(content: bytes, filename: str, user_id: str, name=None, description="") -> dict:
+async def build_document(content: bytes, filename: str, user_id: str, name=None, description="") -> dict:
     """Store the file and return its database record."""
-    stored = files.store(content, filename)
+    stored = await files.store(content, filename, user_id)
     now = datetime.now(timezone.utc).isoformat()
     return {
         **stored,

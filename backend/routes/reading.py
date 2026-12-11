@@ -1,10 +1,8 @@
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.concurrency import run_in_threadpool
-
 from database.mongodb import workspace_collection
-from services.paper_service import search_in_pdf
+from services.paper_service import search_in_pages
 from services.reading_service import build_progress, get_section_completion
 from utils import files
 from utils.auth_dependency import get_current_user
@@ -27,9 +25,13 @@ async def update_reading_progress(
         raise HTTPException(status_code=400, detail=f"This paper has {total_pages} pages")
 
     saved = {"current_page": page, "last_read": datetime.now(timezone.utc).isoformat()}
+    changes = {"papers.$.progress": saved}
+    # Opening a paper marks it as being read, and reaching the end marks it done.
+    # A paper already marked done stays done.
+    if paper.get("status", "to_read") != "done":
+        changes["papers.$.status"] = "done" if page == total_pages else "reading"
     await workspace_collection.update_one(
-        {**owned_by(workspace_id, current_user), "papers.file_id": paper_id},
-        {"$set": {"papers.$.progress": saved}},
+        {**owned_by(workspace_id, current_user), "papers.file_id": paper_id}, {"$set": changes}
     )
     return {
         "message": "Progress updated",
@@ -65,5 +67,6 @@ async def search_paper(
 ):
     workspace = await get_owned_workspace(workspace_id, current_user)
     paper = find_item(workspace.get("papers", []), paper_id, "Paper")
-    results = await run_in_threadpool(search_in_pdf, files.existing_path(paper), query)
+    texts = await files.page_texts([paper])
+    results = search_in_pages(texts.get(paper_id, []), query)
     return {"query": query, "total_results": len(results), "results": results}

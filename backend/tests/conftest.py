@@ -1,3 +1,4 @@
+import asyncio
 import io
 import os
 import sys
@@ -22,7 +23,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from reportlab.pdfgen.canvas import Canvas  # noqa: E402
 
 import main  # noqa: E402
-from utils import files  # noqa: E402
+from database.mongodb import file_collection, text_collection  # noqa: E402
 
 PASSWORD = "correct-horse"
 
@@ -46,9 +47,15 @@ PAPER = make_pdf(
 )
 
 
+def stored(file_ids):
+    """How many of these files are in the database, and how many have saved text."""
+    query = {"_id": {"$in": list(file_ids)}}
+    return (asyncio.run(file_collection.count_documents(query)),
+            asyncio.run(text_collection.count_documents(query)))
+
+
 @pytest.fixture
-def api(tmp_path, monkeypatch):
-    monkeypatch.setattr(files, "UPLOAD_DIR", tmp_path)
+def api():
     return TestClient(main.app)
 
 

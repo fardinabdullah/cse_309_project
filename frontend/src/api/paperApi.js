@@ -53,3 +53,15 @@ export const rateTopic = async (workspaceId, paperId, topic, category) =>
     (await api.post("/topics/add", null, {
         params: { topic, category, paper_id: paperId, workspace_id: workspaceId },
     })).data;
+
+export const importFromArxiv = async (workspaceId, arxivId) =>
+    (await api.post("/papers/import/arxiv", form([["arxiv_id", arxivId], ["workspace_id", workspaceId]]))).data;
+
+export const updatePaper = async (workspaceId, paperId, changes) =>
+    (await api.patch(`/papers/${paperId}`, changes, { params: { workspace_id: workspaceId } })).data;
+
+export const addNote = async (workspaceId, paperId, text, page) =>
+    (await api.post(`/papers/${paperId}/notes`, { text, page }, { params: { workspace_id: workspaceId } })).data;
+
+export const deleteNote = async (workspaceId, paperId, noteId) =>
+    (await api.delete(`/papers/${paperId}/notes/${noteId}`, { params: { workspace_id: workspaceId } })).data;

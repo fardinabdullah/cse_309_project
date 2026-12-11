@@ -1,5 +1,6 @@
 import pytest
 
+from conftest import stored
 from utils import files
 
 
@@ -40,9 +41,12 @@ def test_rename_and_duplicate_names(api, user, workspace):
     assert renamed.json()["name"] == "Stars"
 
 
-def test_filenames_never_become_paths(api, user, workspace, tmp_path):
-    document = upload(api, user, workspace, "../../evil.txt").json()["document"]
-    assert [f.name for f in tmp_path.iterdir()] == [document["file_id"]]
+def test_documents_open_with_their_content(api, user, workspace):
+    document = upload(api, user, workspace, "../../notes.txt", b"hello").json()["document"]
+    response = api.get(f"/documents/view/{document['file_id']}",
+                       params={"workspace_id": workspace}, headers=user)
+    assert response.content == b"hello"
+    assert response.headers["content-type"].startswith("text/plain")
 
 
 def test_html_is_sent_as_a_download_type(api, user, workspace):
@@ -58,9 +62,9 @@ def test_upload_limits(api, user, workspace, monkeypatch):
     assert upload(api, user, workspace, "empty.txt", b"").status_code == 400
 
 
-def test_deleting_a_workspace_removes_its_files(api, user, workspace, paper, tmp_path):
-    upload(api, user, workspace, "notes.txt")
-    assert len(list(tmp_path.iterdir())) == 2
+def test_deleting_a_workspace_removes_its_files(api, user, workspace, paper):
+    ids = [paper["file_id"], upload(api, user, workspace, "notes.txt").json()["document"]["file_id"]]
+    assert stored(ids) == (2, 1)
     api.delete(f"/workspaces/{workspace}", headers=user)
-    assert list(tmp_path.iterdir()) == []
+    assert stored(ids) == (0, 0)
     assert api.get("/workspaces/", headers=user).json() == []

@@ -2,14 +2,20 @@
 
 A web app for keeping research papers and documents in one place. Group them into workspaces, search inside every PDF at once, and pick up reading where you left off.
 
+**Try it:** https://fardinabdullah.github.io/cse_309_project/ (create an account to start). The server is on a free plan that sleeps when idle, so the first visit can take up to a minute while it wakes.
+
 ![A workspace showing paper counts, years, first authors and topics rated by difficulty](docs/screenshot.jpg)
 
 ## What it does
 
-- **Papers:** upload PDFs one at a time or in bulk. The app makes a best guess at the title, authors, year and sections.
+- **Papers:** upload PDFs one at a time or in bulk. The app makes a best guess at the title, authors, year and sections, and you can correct them.
+- **arXiv import:** paste an arXiv id or link to add the paper with its PDF, title, authors and abstract.
 - **DOI import:** add a paper's details from Crossref. This doesn't download the PDF.
+- **Organise:** mark papers as to read, reading or done, star them, tag them, and filter or sort the list.
+- **Notes:** write notes on a paper, optionally linked to a page.
+- **Citations:** copy a paper's APA or BibTeX citation, or export a workspace as a `.bib` file.
 - **Search:** find text across all the PDFs in a workspace, or inside one paper.
-- **Reading progress:** saves your page and shows which sections you've finished.
+- **Reading progress:** saves your page, shows which sections you've finished, and jumps to a section.
 - **Topics:** rate topics as hard, moderate or easy, and find the papers behind each one.
 - **Documents:** store other files, and preview PDFs, images and text.
 - **Accounts:** each workspace is private to its owner.
@@ -32,6 +38,7 @@ backend/
 frontend/src/
   api/         one shared client that handles tokens and expired sessions
   components/
+  utils/       citation formats
 docs/          requirements, design and test plan
 ```
 
@@ -60,6 +67,10 @@ npm install
 npm run dev
 ```
 
+## Deployment
+
+Pushing to `main` runs the tests, then publishes the frontend to GitHub Pages. Render rebuilds the backend from `render.yaml`; it needs `MONGO_URL`, `SECRET_KEY` and `CORS_ORIGINS`.
+
 ## Tests
 
 ```bash
@@ -68,11 +79,11 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use an in-memory database. They cover sign-in and forged tokens, access between users, uploads, search, saved progress, topics and DOI import.
+The tests use an in-memory database. They cover sign-in and forged tokens, access between users, uploads, search, saved progress, topics, editing, notes, and arXiv and DOI import.
 
 ## Known limitations
 
-- Uploaded files are stored on the server's disk. On hosts with temporary storage, such as Render's free plan, they are lost when the server restarts. Object storage or GridFS would fix this.
+- Uploaded files are stored in MongoDB, so they survive server restarts. Each file can be up to 15 MB, and a free MongoDB Atlas database holds 512 MB in total.
 - Title, author and section detection uses simple text rules, so unusual layouts can be read wrongly.
 - Scanned PDFs without a text layer can't be searched.
 

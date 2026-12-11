@@ -8,11 +8,17 @@ import {
     FiZoomIn, 
     FiZoomOut, 
     FiMaximize,
-    FiMinimize
+    FiMinimize,
+    FiTrash2,
+    FiMessageSquare
 } from 'react-icons/fi';
 import TopicRating from './TopicRating';
-import { getPaperFile, getProgress, saveProgress, searchInPaper } from '../../api/paperApi';
+import { CiteDialog } from './PaperDialogs';
+import {
+    addNote, deleteNote, getPaperFile, getProgress, saveProgress, searchInPaper, updatePaper,
+} from '../../api/paperApi';
 import { errorMessage } from '../../api/client';
+import { STATUS_LABELS } from '../../utils/citations';
 
 function PaperReader({ paper, workspaceId, onBack }) {
     const paperId = paper.file_id;
@@ -32,6 +38,12 @@ function PaperReader({ paper, workspaceId, onBack }) {
     const [zoomLevel, setZoomLevel] = useState(100);
     const [isFullscreen, setIsFullscreen] = useState(false);
     const pdfContainerRef = useRef(null);
+    const [status, setStatus] = useState(paper.status || 'to_read');
+    const [notes, setNotes] = useState(paper.notes || []);
+    const [noteText, setNoteText] = useState('');
+    const [noteOnPage, setNoteOnPage] = useState(true);
+    const [noteError, setNoteError] = useState('');
+    const [citing, setCiting] = useState(false);
 
     useEffect(() => {
         let cancelled = false;
@@ -52,7 +64,7 @@ function PaperReader({ paper, workspaceId, onBack }) {
         };
 
         const loadPdf = async () => {
-            if (!paper.file_path) {
+            if (!paper.has_file && !paper.file_path) {
                 setPdfError('This paper was imported by DOI, so there is no PDF to show.');
                 return;
             }
@@ -92,6 +104,7 @@ function PaperReader({ paper, workspaceId, onBack }) {
             const data = await saveProgress(workspaceId, paperId, page);
             setProgress(data.progress);
             setSections(data.sections);
+            if (status !== 'done') setStatus(page === totalPages ? 'done' : 'reading');
         } catch (error) {
             setSaveError(errorMessage(error, 'Could not save your progress'));
         } finally {
@@ -122,6 +135,41 @@ function PaperReader({ paper, workspaceId, onBack }) {
         }
     };
 
+    const changeStatus = async (value) => {
+        const previous = status;
+        setStatus(value);
+        try {
+            await updatePaper(workspaceId, paperId, { status: value });
+        } catch (error) {
+            setStatus(previous);
+            setSaveError(errorMessage(error, 'Could not change the status'));
+        }
+    };
+
+    const saveNote = async (e) => {
+        e.preventDefault();
+        if (!noteText.trim()) return;
+        setNoteError('');
+        try {
+            const page = noteOnPage && totalPages ? currentPage : null;
+            const { note } = await addNote(workspaceId, paperId, noteText.trim(), page);
+            setNotes([...notes, note]);
+            setNoteText('');
+        } catch (error) {
+            setNoteError(errorMessage(error, 'Could not save the note'));
+        }
+    };
+
+    const removeNote = async (noteId) => {
+        setNoteError('');
+        try {
+            await deleteNote(workspaceId, paperId, noteId);
+            setNotes(notes.filter((note) => note.id !== noteId));
+        } catch (error) {
+            setNoteError(errorMessage(error, 'Could not delete the note'));
+        }
+    };
+
     if (loading) {
         return <div className="reader-loading">Loading paper...</div>;
     }
@@ -140,7 +188,24 @@ function PaperReader({ paper, workspaceId, onBack }) {
                 <div className="reader-meta">
                     <span><FiBook /> {paper.authors || 'Unknown Author'}</span>
                     <span>{paper.year || 'Unknown Year'}</span>
+                    <select className={`status-select ${status}`} value={status}
+                            onChange={(e) => changeStatus(e.target.value)} aria-label="Reading status">
+                        {Object.entries(STATUS_LABELS).map(([value, label]) => (
+                            <option key={value} value={value}>{label}</option>
+                        ))}
+                    </select>
+                    <button className="cite-btn" onClick={() => setCiting(true)}>Cite</button>
+                    {paper.arxiv_id && (
+                        <a className="cite-btn" href={`https://arxiv.org/abs/${paper.arxiv_id}`}
+                           target="_blank" rel="noreferrer">arXiv page</a>
+                    )}
                 </div>
+                {paper.abstract && (
+                    <details className="reader-abstract">
+                        <summary>Abstract</summary>
+                        <p>{paper.abstract}</p>
+                    </details>
+                )}
             </div>
 
             {/* Progress Section */}
@@ -170,7 +235,10 @@ function PaperReader({ paper, workspaceId, onBack }) {
                                     <span className={`section-status ${section.is_completed ? 'complete' : 'pending'}`}>
                                         {section.is_completed ? 'Complete' : 'Not finished'}
                                     </span>
-                                    <span className="section-name">{section.name}</span>
+                                    <button className="section-name page-jump" title={`Go to page ${section.start_page}`}
+                                            onClick={() => goToPage(section.start_page)}>
+                                        {section.name} <small>p. {section.start_page}</small>
+                                    </button>
                                 </div>
                             ))}
                         </div>
@@ -272,7 +340,56 @@ function PaperReader({ paper, workspaceId, onBack }) {
                 )}
             </div>
 
+            {/* Notes */}
+            <div className="notes-section">
+                <h3><FiMessageSquare /> Notes ({notes.length})</h3>
+                <form className="note-form" onSubmit={saveNote}>
+                    <textarea
+                        placeholder="Write a note, a question or a quote..."
+                        value={noteText}
+                        maxLength={5000}
+                        onChange={(e) => setNoteText(e.target.value)}
+                        onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && saveNote(e)}
+                    />
+                    <div className="note-form-actions">
+                        {totalPages > 0 && (
+                            <label>
+                                <input type="checkbox" checked={noteOnPage}
+                                       onChange={(e) => setNoteOnPage(e.target.checked)} />
+                                Link to page {currentPage}
+                            </label>
+                        )}
+                        <button type="submit" disabled={!noteText.trim()}>Add note</button>
+                    </div>
+                </form>
+                {noteError && <p className="no-results">{noteError}</p>}
+                {notes.length === 0 ? (
+                    <p className="no-sections">No notes yet. Ctrl+Enter saves a note.</p>
+                ) : (
+                    <ul className="note-list">
+                        {[...notes].reverse().map((note) => (
+                            <li key={note.id}>
+                                <div className="note-meta">
+                                    {note.page ? (
+                                        <button className="page-link" onClick={() => goToPage(note.page)}>
+                                            Page {note.page}
+                                        </button>
+                                    ) : <span>General</span>}
+                                    <span>{new Date(note.created_at).toLocaleDateString()}</span>
+                                    <button className="icon-btn danger" title="Delete note"
+                                            onClick={() => removeNote(note.id)}>
+                                        <FiTrash2 size={14} />
+                                    </button>
+                                </div>
+                                <p>{note.text}</p>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+            </div>
+
             <TopicRating paperId={paperId} workspaceId={workspaceId} />
+            {citing && <CiteDialog paper={paper} onClose={() => setCiting(false)} />}
         </div>
     );
 }

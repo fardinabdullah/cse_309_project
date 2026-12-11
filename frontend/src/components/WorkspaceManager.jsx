@@ -222,6 +222,8 @@ function WorkspaceManager() {
     const handleBackFromReader = () => {
         setShowReader(false);
         setSelectedPaper(null);
+        // Status, progress and notes may have changed while reading
+        handlePaperDeleted();
     };
 
     const handleTopicClick = (paperId) => {
@@ -499,6 +501,7 @@ function WorkspaceManager() {
                         <PaperList 
                             papers={selectedWorkspace?.papers || []} 
                             workspaceId={selectedWorkspaceId}
+                            workspaceName={selectedWorkspace?.name}
                             onPaperDeleted={handlePaperDeleted}
                             onPaperClick={handlePaperClick}
                         />

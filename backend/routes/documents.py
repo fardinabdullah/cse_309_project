@@ -1,7 +1,8 @@
 from typing import List
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, File, Form, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import Response
 
 from database.mongodb import workspace_collection
 from services.document_service import build_document, get_document_stats, get_recent_versions
@@ -22,7 +23,7 @@ async def upload_document(
 ):
     await get_owned_workspace(workspace_id, current_user)
     content = await files.read_upload(file)
-    document = build_document(content, file.filename, current_user["user_id"], name, description)
+    document = await build_document(content, file.filename, current_user["user_id"], name, description)
     await workspace_collection.update_one(
         owned_by(workspace_id, current_user), {"$push": {"documents": document}}
     )
@@ -37,7 +38,7 @@ async def bulk_upload_documents(
 ):
     await get_owned_workspace(workspace_id, current_user)
     contents = [(await files.read_upload(f), f.filename) for f in uploads]
-    documents = [build_document(c, name, current_user["user_id"]) for c, name in contents]
+    documents = [await build_document(c, name, current_user["user_id"]) for c, name in contents]
     await workspace_collection.update_one(
         owned_by(workspace_id, current_user), {"$push": {"documents": {"$each": documents}}}
     )
@@ -58,10 +59,13 @@ async def view_document(
 ):
     workspace = await get_owned_workspace(workspace_id, current_user)
     document = find_item(workspace.get("documents", []), document_id, "Document")
-    return FileResponse(
-        files.existing_path(document),
-        filename=document["filename"],
-        media_type=files.media_type(document["filename"]),
+    media_type = files.media_type(document["filename"])
+    # Types that are safe to show open in the browser; the rest download
+    disposition = "inline" if media_type != "application/octet-stream" else "attachment"
+    return Response(
+        await files.load(document),
+        media_type=media_type,
+        headers={"Content-Disposition": f"{disposition}; filename*=UTF-8''{quote(document['filename'])}"},
     )
 
 
@@ -76,7 +80,7 @@ async def delete_document(
     await workspace_collection.update_one(
         owned_by(workspace_id, current_user), {"$pull": {"documents": {"file_id": document_id}}}
     )
-    files.remove(document)
+    await files.remove([document])
     return {"message": "Document deleted successfully"}
 
 

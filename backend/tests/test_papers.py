@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from conftest import PAPER
+from conftest import PAPER, stored
 from services import paper_service
 
 
@@ -46,16 +46,16 @@ def test_a_file_that_is_not_a_pdf_is_rejected(api, user, workspace):
     assert response.status_code == 400
 
 
-def test_bulk_upload_and_delete(api, user, workspace, tmp_path):
+def test_bulk_upload_and_delete(api, user, workspace):
     response = api.post("/papers/upload/bulk", data={"workspace_id": workspace}, headers=user,
                         files=[("files", ("a.pdf", PAPER)), ("files", ("b.pdf", PAPER))])
-    papers = response.json()["papers"]
-    assert len(papers) == 2 and len(list(tmp_path.iterdir())) == 2
+    ids = [p["file_id"] for p in response.json()["papers"]]
+    assert stored(ids) == (2, 2)
 
-    api.delete(f"/papers/{papers[0]['file_id']}", params={"workspace_id": workspace}, headers=user)
+    api.delete(f"/papers/{ids[0]}", params={"workspace_id": workspace}, headers=user)
     left = api.get(f"/workspaces/{workspace}", headers=user).json()["papers"]
     assert [p["filename"] for p in left] == ["b.pdf"]
-    assert len(list(tmp_path.iterdir())) == 1
+    assert stored(ids) == (1, 1)
 
 
 def test_topics_are_stored_and_grouped(api, user, workspace, paper):

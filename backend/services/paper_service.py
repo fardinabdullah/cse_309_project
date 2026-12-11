@@ -1,7 +1,8 @@
+import io
 import logging
-import os
 import re
 import uuid
+import xml.etree.ElementTree as ET
 from collections import Counter
 from datetime import datetime
 from urllib.parse import quote
@@ -19,17 +20,22 @@ SECTION_KEYWORDS = (
 JOURNAL_KEYWORDS = ("journal", "proceedings", "transactions", "review", "nature", "science")
 
 
-def extract_metadata_from_pdf(file_path: str) -> dict:
+def read_pages(content: bytes) -> list[str]:
+    try:
+        with pdfplumber.open(io.BytesIO(content)) as pdf:
+            return [page.extract_text() or "" for page in pdf.pages]
+    except Exception:
+        logger.exception("Could not read PDF")
+        return []
+
+
+def extract_metadata(pages: list[str]) -> dict:
     """Make a best guess at the title, authors, year, journal and sections."""
     metadata = {
         "title": "Unknown", "authors": "Unknown", "year": "Unknown",
         "journal": "Unknown", "pages": 0, "sections": [],
     }
-    try:
-        with pdfplumber.open(file_path) as pdf:
-            pages = [page.extract_text() or "" for page in pdf.pages]
-    except Exception:
-        logger.exception("Could not read PDF")
+    if not pages:
         return metadata
 
     first_page = pages[0] if pages else ""
@@ -80,32 +86,37 @@ def extract_sections(pages: list[str]) -> list[dict]:
     for number, text in enumerate(pages, start=1):
         for line in text.split("\n"):
             # Allow numbered headings such as "2. Methods"
-            heading = re.sub(r"^[\dIVX]+[.)]?\s+", "", line.strip())
+            heading = re.sub(r"^(?:[\dIVX]+[.)]\s*|[\dIVX]+\s+)", "", line.strip())
+            # In two-column papers a heading such as "1. INTRODUCTION" can share its line
+            # with text from the other column, so keep only its capitalised words
+            capitals = re.match(r"(?:[A-Z][A-Z&-]+(?:\s+|$))+", heading)
+            if capitals and heading != line.strip():
+                heading = capitals.group().strip()
+            # A heading is short, capitalised and doesn't end like a sentence
+            if (not heading or not heading[0].isupper() or len(heading) > 50
+                    or len(heading.split()) > 6 or heading[-1] in ".,;"):
+                continue
             keyword = next((k for k in SECTION_KEYWORDS if heading.lower().startswith(k)), None)
-            if keyword and keyword not in seen and len(heading) < 50:
+            if keyword and keyword not in seen:
                 seen.add(keyword)
                 sections.append({"name": heading, "start_page": number})
     return sections
 
 
-def search_in_pdf(file_path: str, query: str) -> list[dict]:
-    results = []
-    try:
-        with pdfplumber.open(file_path) as pdf:
-            for number, page in enumerate(pdf.pages, start=1):
-                for line in (page.extract_text() or "").split("\n"):
-                    if query.lower() in line.lower():
-                        results.append({"page": number, "text": line.strip()})
-    except Exception:
-        logger.exception("Could not search PDF")
-    return results
+def search_in_pages(pages: list[str], query: str) -> list[dict]:
+    query = query.lower()
+    return [
+        {"page": number, "text": line.strip()}
+        for number, text in enumerate(pages, start=1)
+        for line in text.split("\n")
+        if query in line.lower()
+    ]
 
 
-def search_across_papers(papers: list[dict], query: str) -> list[dict]:
+def search_across_papers(papers: list[dict], texts: dict, query: str) -> list[dict]:
     results = []
     for paper in papers:
-        path = paper.get("file_path")
-        matches = search_in_pdf(path, query) if path and os.path.exists(path) else []
+        matches = search_in_pages(texts.get(paper["file_id"], []), query)
         if matches:
             results.append({
                 "paper_title": paper.get("title", "Unknown"),
@@ -134,7 +145,7 @@ async def fetch_doi_metadata(doi: str) -> dict:
     return {
         "file_id": str(uuid.uuid4()),
         "filename": None,
-        "file_path": None,
+        "has_file": False,
         "doi": doi,
         "title": (item.get("title") or ["Unknown"])[0],
         "authors": ", ".join(filter(None, authors)) or "Unknown",
@@ -155,4 +166,58 @@ def calculate_dashboard_stats(papers: list[dict]) -> dict:
         "total_papers": len(papers),
         "papers_by_year": dict(Counter(str(p.get("year", "Unknown")) for p in papers)),
         "top_authors": authors.most_common(5),
+        "by_status": dict(Counter(p.get("status", "to_read") for p in papers)),
     }
+
+
+ARXIV_ID = re.compile(r"(\d{4}\.\d{4,5}|[a-z\-]+(?:\.[A-Z]{2})?/\d{7})(v\d+)?", re.IGNORECASE)
+ATOM = {"a": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+# arXiv asks automated clients to name themselves
+ARXIV_HEADERS = {"User-Agent": "SmartWorkspaceManager/1.0 (research paper organiser)"}
+
+
+def parse_arxiv_id(text: str) -> str:
+    """Accept an id, an "arXiv:" id or an abs/pdf link, with or without a version."""
+    text = re.sub(r"^arxiv:\s*", "", text.strip(), flags=re.IGNORECASE)
+    match = ARXIV_ID.search(text)
+    if not match:
+        raise HTTPException(status_code=400, detail="That doesn't look like an arXiv id, such as 2311.12098")
+    return match.group(1) + (match.group(2) or "")
+
+
+async def fetch_arxiv(arxiv_id: str) -> tuple[dict, bytes]:
+    """Get a paper's details from the arXiv API, and its PDF."""
+    try:
+        async with httpx.AsyncClient(timeout=30, follow_redirects=True, headers=ARXIV_HEADERS) as client:
+            feed = await client.get("https://export.arxiv.org/api/query", params={"id_list": arxiv_id})
+            entry = ET.fromstring(feed.text).find("a:entry", ATOM) if feed.status_code == 200 else None
+            if entry is None or entry.find("a:title", ATOM) is None:
+                raise HTTPException(status_code=404, detail="arXiv has no paper with that id")
+            pdf = await client.get(f"https://arxiv.org/pdf/{arxiv_id}")
+    except httpx.HTTPError:
+        raise HTTPException(status_code=502, detail="arXiv did not respond. Try again later.")
+    if pdf.status_code != 200 or b"%PDF-" not in pdf.content[:1024]:
+        raise HTTPException(status_code=502, detail="Could not download the PDF from arXiv")
+
+    def text(path):
+        found = entry.find(path, ATOM)
+        return " ".join(found.text.split()) if found is not None and found.text else ""
+
+    authors = [" ".join(a.text.split()) for a in entry.findall("a:author/a:name", ATOM)]
+    if len(authors) > 5:
+        authors = authors[:5] + ["et al."]
+    category = entry.find("arxiv:primary_category", ATOM)
+    journal = text("arxiv:journal_ref") or f"arXiv:{arxiv_id}" + (
+        f" [{category.get('term')}]" if category is not None else "")
+    details = {
+        "title": text("a:title"),
+        "authors": ", ".join(authors) or "Unknown",
+        "year": text("a:published")[:4] or "Unknown",
+        "journal": journal,
+        "arxiv_id": arxiv_id,
+        "abstract": text("a:summary"),
+    }
+    doi = text("arxiv:doi")
+    if doi:
+        details["doi"] = doi
+    return details, pdf.content

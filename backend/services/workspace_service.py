@@ -58,6 +58,5 @@ async def delete_workspace(workspace_id, current_user):
     workspace = await get_owned_workspace(workspace_id, current_user)
     await workspace_collection.delete_one({"_id": workspace["_id"]})
     await topic_collection.delete_many({"workspace_id": workspace_id})
-    for item in workspace.get("papers", []) + workspace.get("documents", []):
-        files.remove(item)
+    await files.remove(workspace.get("papers", []) + workspace.get("documents", []))
     return {"message": "Workspace deleted successfully", "deleted": True}

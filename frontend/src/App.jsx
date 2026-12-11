@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import WorkspaceManager from "./components/WorkspaceManager";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
+import ServerStatus from "./components/ServerStatus";
 
 function App() {
     const [isLoggedIn, setIsLoggedIn] = useState(
@@ -37,6 +38,14 @@ function App() {
         return () => window.removeEventListener("session-expired", logout);
     }, []);
 
+    return (
+        <>
+            <ServerStatus />
+            {screen()}
+        </>
+    );
+
+    function screen() {
     // If logged in - show navigation + workspace
     if (isLoggedIn) {
         return (
@@ -102,6 +111,7 @@ function App() {
     }
 
     return null;
+    }
 }
 
 export default App;
