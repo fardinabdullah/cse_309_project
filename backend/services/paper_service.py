@@ -1,4 +1,3 @@
-import io
 import logging
 import re
 import uuid
@@ -8,7 +7,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 import httpx
-import pdfplumber
+import pypdfium2 as pdfium
 from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
@@ -21,12 +20,29 @@ JOURNAL_KEYWORDS = ("journal", "proceedings", "transactions", "review", "nature"
 
 
 def read_pages(content: bytes) -> list[str]:
+    """The text of each page. pdfium is fast and light enough for a 512 MB server:
+    a 55-page paper takes under a second and about 40 MB."""
     try:
-        with pdfplumber.open(io.BytesIO(content)) as pdf:
-            return [page.extract_text() or "" for page in pdf.pages]
+        pdf = pdfium.PdfDocument(content)
     except Exception:
         logger.exception("Could not read PDF")
         return []
+    pages = []
+    try:
+        for index in range(len(pdf)):
+            page = pdf[index]
+            try:
+                text_page = page.get_textpage()
+                pages.append(text_page.get_text_range().replace("\r\n", "\n").replace("\r", "\n"))
+                text_page.close()
+            except Exception:
+                logger.exception("Could not read page %s", index + 1)
+                pages.append("")
+            finally:
+                page.close()
+    finally:
+        pdf.close()
+    return pages
 
 
 def extract_metadata(pages: list[str]) -> dict:
@@ -92,9 +108,11 @@ def extract_sections(pages: list[str]) -> list[dict]:
             capitals = re.match(r"(?:[A-Z][A-Z&-]+(?:\s+|$))+", heading)
             if capitals and heading != line.strip():
                 heading = capitals.group().strip()
-            # A heading is short, capitalised and doesn't end like a sentence
+            # A heading is short, capitalised and doesn't end like a sentence.
+            # A line ending in a page number is a table-of-contents entry, not the section.
             if (not heading or not heading[0].isupper() or len(heading) > 50
-                    or len(heading.split()) > 6 or heading[-1] in ".,;"):
+                    or len(heading.split()) > 6 or heading[-1] in ".,;"
+                    or re.search(r"\s\d+$", heading)):
                 continue
             keyword = next((k for k in SECTION_KEYWORDS if heading.lower().startswith(k)), None)
             if keyword and keyword not in seen:

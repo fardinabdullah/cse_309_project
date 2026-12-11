@@ -141,6 +141,8 @@ async def demo_workspace() -> dict:
         workspace = await workspace_collection.find_one({"owner_id": DEMO, "share_token": DEMO})
         if workspace:
             return workspace
+        # Clear files left by an earlier attempt that stopped part-way
+        await files.remove_owner(DEMO)
         try:
             papers = [await _demo_paper(spec, i) for i, spec in enumerate(DEMO_PAPERS)]
         except HTTPException:

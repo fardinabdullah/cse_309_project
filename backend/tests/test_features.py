@@ -136,3 +136,12 @@ def test_dashboard_counts_statuses(api, user, workspace, paper):
     edit(api, user, workspace, paper, status="done")
     stats = api.get(f"/papers/dashboard/{workspace}", headers=user).json()
     assert stats["by_status"] == {"done": 1}
+
+
+def test_contents_lines_are_not_taken_as_sections():
+    from services.paper_service import extract_sections
+    pages = ["Contents\nIntroduction 3\nReferences 45", "1. Introduction\nText", "References\n[1] A."]
+    assert extract_sections(pages) == [
+        {"name": "Introduction", "start_page": 2},
+        {"name": "References", "start_page": 3},
+    ]

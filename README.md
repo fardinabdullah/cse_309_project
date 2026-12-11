@@ -28,7 +28,7 @@ A web app for keeping research papers and documents in one place. Group them int
 | Part | Technology |
 |---|---|
 | Frontend | React, Vite, Axios |
-| Backend | FastAPI, pdfplumber |
+| Backend | FastAPI, pypdfium2 |
 | Database | MongoDB, through Motor |
 | Sign-in | JWT, with bcrypt password hashes |
 
