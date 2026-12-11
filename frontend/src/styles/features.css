@@ -748,3 +748,50 @@
         flex-direction: column;
     }
 }
+
+.dialog-form textarea {
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #f1f5f9 !important;
+    font-size: 14px;
+    font-family: inherit;
+    resize: vertical;
+}
+
+.dialog-form textarea:focus {
+    outline: none;
+    border-color: #3b82f6;
+}
+
+.dialog-form .filter-chips {
+    margin-bottom: 0;
+}
+
+.login-brand .features .feature-item:nth-child(4) { animation-delay: 0.8s; }
+.login-brand .features .feature-item:nth-child(5) { animation-delay: 1s; }
+.login-brand .features .feature-item:nth-child(6) { animation-delay: 1.2s; }
+
+/* Phones and narrow windows: the sign-in form comes first and the page scrolls,
+   so the form is never squeezed or cut off below the intro panel */
+@media (max-width: 900px) {
+    html body .login-page {
+        overflow-y: auto !important;
+        justify-content: flex-start !important;
+    }
+
+    html body .login-page .login-card {
+        order: -1;
+        flex-shrink: 0;
+    }
+
+    html body .login-page .login-brand {
+        flex-shrink: 0;
+        padding-bottom: 20px;
+    }
+
+    .login-brand .features .feature-item {
+        text-align: left;
+    }
+}

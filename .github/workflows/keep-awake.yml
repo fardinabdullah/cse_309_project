@@ -1,0 +1,21 @@
+# A free Render server sleeps after 15 minutes without visits, and the first visitor
+# then waits about a minute. Visiting it every 10 minutes keeps it awake.
+# One always-on service uses about 744 of the 750 free instance hours a month.
+# GitHub may run scheduled jobs late or skip them when busy, so this helps but
+# doesn't guarantee the server is always awake.
+name: Keep the server awake
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Visit the health check
+        run: curl --silent --show-error --max-time 120 --retry 2 https://smart-workspace-backend.onrender.com/health

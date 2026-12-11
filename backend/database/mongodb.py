@@ -19,3 +19,5 @@ topic_collection = database["topics"]
 file_collection = database["files"]
 # The text of each PDF page, saved at upload so search doesn't reopen every PDF
 text_collection = database["paper_texts"]
+# Messages sent from the app's Feedback button; read them in MongoDB Atlas
+feedback_collection = database["feedback"]

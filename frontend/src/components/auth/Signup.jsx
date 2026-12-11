@@ -1,14 +1,12 @@
 import { useState } from "react";
 import { 
-    FiFolder, 
     FiAlertCircle,
     FiEye,
     FiEyeOff,
-    FiArrowRight,
-    FiSearch,
-    FiBookOpen
+    FiArrowRight
 } from "react-icons/fi";
 import "../../styles/login.css";
+import BrandPanel from "./BrandPanel";
 import { signup } from "../../api/authApi";
 import { errorMessage } from "../../api/client";
 
@@ -69,38 +67,7 @@ function Signup({ onSwitchToLogin }) {
         <div className="login-page">
             <div className="grid-pattern"></div>
 
-            <div className="login-brand">
-                <div className="brand-badge">
-                    <span className="dot"></span>
-                    <span>Smart Workspace Manager</span>
-                </div>
-
-                <h1>Smart Workspace Manager</h1>
-                <p className="tagline">
-                    Keep your research papers and documents in one place.
-                </p>
-
-                <div className="features">
-                    <div className="feature-item">
-                        <span className="icon blue"><FiFolder size={18} /></span>
-                        <span>
-                            <strong>Workspaces</strong>: group papers and documents by project
-                        </span>
-                    </div>
-                    <div className="feature-item">
-                        <span className="icon purple"><FiSearch size={18} /></span>
-                        <span>
-                            <strong>Full-text search</strong>: search inside all your PDFs at once
-                        </span>
-                    </div>
-                    <div className="feature-item">
-                        <span className="icon green"><FiBookOpen size={18} /></span>
-                        <span>
-                            <strong>Reading progress</strong>: pick up where you left off
-                        </span>
-                    </div>
-                </div>
-            </div>
+            <BrandPanel />
 
             <div className="login-card">
                 <div className="card-header">

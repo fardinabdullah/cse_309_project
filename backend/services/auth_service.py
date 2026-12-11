@@ -4,7 +4,12 @@ from datetime import datetime, timezone
 from bson import ObjectId
 from fastapi import HTTPException
 
-from database.mongodb import topic_collection, user_collection, workspace_collection
+from database.mongodb import (
+    feedback_collection,
+    topic_collection,
+    user_collection,
+    workspace_collection,
+)
 from models.user import UserCreate, UserLogin
 from utils import files, login_limit
 from utils.security import create_access_token, hash_password, verify_password
@@ -77,7 +82,7 @@ async def change_password(current_user: dict, current: str, new: str) -> None:
 
 
 async def delete_account(current_user: dict, password: str) -> None:
-    """Delete the account with all its workspaces, files and topics."""
+    """Delete the account with all its workspaces, files, topics and feedback."""
     user = await find_user(current_user)
     await check_password(user, password)
     owner = current_user["user_id"]
@@ -88,4 +93,5 @@ async def delete_account(current_user: dict, password: str) -> None:
     await files.remove_owner(owner)
     await topic_collection.delete_many({"workspace_id": {"$in": workspace_ids}})
     await workspace_collection.delete_many({"owner_id": owner})
+    await feedback_collection.delete_many({"user_id": owner})
     await user_collection.delete_one({"_id": user["_id"]})

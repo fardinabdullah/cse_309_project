@@ -14,6 +14,7 @@ from database.mongodb import (
 )
 from routes.auth import router as auth_router
 from routes.documents import router as documents_router
+from routes.feedback import router as feedback_router
 from routes.paper import router as paper_router
 from routes.reading import router as reading_router
 from routes.topics import router as topics_router
@@ -52,6 +53,7 @@ app.include_router(paper_router)
 app.include_router(reading_router)
 app.include_router(topics_router)
 app.include_router(documents_router)
+app.include_router(feedback_router)
 
 
 @app.get("/")
