@@ -32,6 +32,13 @@ function BrandPanel() {
                     </div>
                 ))}
             </div>
+
+            <a className="demo-link" href="#/shared/demo">See an example workspace, no sign-up needed →</a>
+
+            <p className="privacy-note">
+                Your papers and notes are private to your account unless you share a link.
+                Delete your account at any time and everything in it is removed.
+            </p>
         </div>
     );
 }

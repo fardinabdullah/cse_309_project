@@ -1,0 +1,295 @@
+/* Read-only shared workspace and public demo */
+.shared-page {
+    position: fixed;
+    inset: 0;
+    overflow-y: auto;
+    background: #0a0a0f;
+    color: #e2e8f0;
+    font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+    z-index: 10000;
+}
+
+.shared-nav {
+    position: sticky;
+    top: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 24px;
+    background: rgba(10, 10, 15, 0.92);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    backdrop-filter: blur(8px);
+    z-index: 1;
+}
+
+.shared-brand {
+    font-weight: 700;
+    color: #f1f5f9;
+}
+
+.shared-nav button,
+.shared-cta button {
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: none;
+    background: linear-gradient(90deg, #3b82f6, #6366f1);
+    color: white;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.shared-main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 32px 20px 60px;
+}
+
+.shared-loading {
+    color: #94a3b8;
+    text-align: center;
+    padding: 40px 0;
+}
+
+.shared-error {
+    padding: 16px;
+    border-radius: 10px;
+    background: rgba(220, 38, 38, 0.12);
+    border: 1px solid rgba(220, 38, 38, 0.3);
+    color: #fecaca;
+}
+
+.shared-header h1 {
+    margin: 12px 0 8px;
+    font-size: 30px;
+    color: #f8fafc;
+    line-height: 1.2;
+}
+
+.shared-header p {
+    color: #94a3b8;
+    margin: 4px 0;
+    line-height: 1.5;
+}
+
+.shared-owner {
+    font-size: 13px;
+}
+
+.shared-badge {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 100px;
+    background: rgba(59, 130, 246, 0.12);
+    border: 1px solid rgba(59, 130, 246, 0.3);
+    color: #93c5fd;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.shared-counts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin: 16px 0 24px;
+    font-size: 13px;
+    color: #cbd5e1;
+}
+
+.shared-papers {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.shared-paper {
+    padding: 18px 20px;
+    border-radius: 14px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.shared-paper-top {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+}
+
+.shared-paper h3 {
+    margin: 10px 0 4px;
+    font-size: 17px;
+    color: #f1f5f9;
+    line-height: 1.35;
+}
+
+.shared-details {
+    margin: 0;
+    font-size: 13px;
+    color: #94a3b8;
+}
+
+.shared-progress {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 12px 0 4px;
+    font-size: 12px;
+    color: #94a3b8;
+}
+
+.shared-bar {
+    flex: 1;
+    max-width: 260px;
+    height: 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.shared-bar div {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #22c55e);
+}
+
+.shared-abstract {
+    margin: 10px 0 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #cbd5e1;
+}
+
+.link-btn {
+    background: none;
+    border: none;
+    padding: 0;
+    color: #93c5fd;
+    cursor: pointer;
+    font-size: 13px;
+    font-family: inherit;
+}
+
+.shared-notes {
+    list-style: none;
+    margin: 12px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.shared-notes li {
+    display: flex;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 8px;
+    background: rgba(250, 204, 21, 0.06);
+    border-left: 3px solid rgba(250, 204, 21, 0.5);
+    font-size: 13px;
+    color: #e2e8f0;
+    line-height: 1.45;
+}
+
+.shared-notes svg {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: #fde68a;
+}
+
+.shared-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.shared-actions a {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #bfdbfe;
+    text-decoration: none;
+    font-size: 13px;
+}
+
+.shared-actions a:hover {
+    background: rgba(59, 130, 246, 0.12);
+}
+
+.shared-cta {
+    margin-top: 32px;
+    padding: 24px;
+    border-radius: 14px;
+    text-align: center;
+    background: linear-gradient(135deg, rgba(59, 130, 246, 0.12), rgba(168, 85, 247, 0.1));
+    border: 1px solid rgba(99, 102, 241, 0.25);
+}
+
+.shared-cta h2 {
+    margin: 0 0 8px;
+    font-size: 20px;
+    color: #f8fafc;
+}
+
+.shared-cta p {
+    margin: 0 auto 16px;
+    max-width: 520px;
+    color: #cbd5e1;
+    line-height: 1.5;
+    font-size: 14px;
+}
+
+/* Share dialog */
+.share-link {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.share-link input {
+    flex: 1;
+    min-width: 0;
+    padding: 9px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.04);
+    color: #f1f5f9;
+    font-size: 13px;
+}
+
+.share-link button {
+    padding: 9px 16px;
+    border-radius: 8px;
+    border: none;
+    background: #3b82f6;
+    color: white;
+    cursor: pointer;
+    font-family: inherit;
+}
+
+.share-open {
+    margin-right: auto;
+    align-self: center;
+    color: #93c5fd !important;
+    font-size: 13px;
+}
+
+@media (max-width: 600px) {
+    .shared-nav {
+        padding: 12px 16px;
+    }
+
+    .shared-nav button {
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+
+    .shared-header h1 {
+        font-size: 24px;
+    }
+}

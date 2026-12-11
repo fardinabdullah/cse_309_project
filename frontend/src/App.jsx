@@ -5,6 +5,8 @@ import Signup from "./components/auth/Signup";
 import ServerStatus from "./components/ServerStatus";
 import AccountDialog from "./components/AccountDialog";
 import FeedbackDialog from "./components/FeedbackDialog";
+import SharedWorkspace from "./components/SharedWorkspace";
+import { sharedTokenFromUrl } from "./api/shareApi";
 
 function App() {
     const [isLoggedIn, setIsLoggedIn] = useState(
@@ -12,6 +14,7 @@ function App() {
     );
     const [showAccount, setShowAccount] = useState(false);
     const [showFeedback, setShowFeedback] = useState(false);
+    const [sharedToken, setSharedToken] = useState(sharedTokenFromUrl());
     const [page, setPage] = useState(
         localStorage.getItem("token")
             ? "workspace"
@@ -39,6 +42,19 @@ function App() {
         setPage("login");
     };
 
+    // A #/shared/<link> address opens a read-only workspace, with or without an account
+    useEffect(() => {
+        const follow = () => setSharedToken(sharedTokenFromUrl());
+        window.addEventListener("hashchange", follow);
+        return () => window.removeEventListener("hashchange", follow);
+    }, []);
+
+    const leaveShared = () => {
+        window.history.replaceState(null, "", window.location.pathname);
+        setSharedToken(null);
+        if (!isLoggedIn) setPage("signup");
+    };
+
     useEffect(() => {
         window.addEventListener("session-expired", logout);
         return () => window.removeEventListener("session-expired", logout);
@@ -52,6 +68,10 @@ function App() {
     );
 
     function screen() {
+    if (sharedToken) {
+        return <SharedWorkspace key={sharedToken} token={sharedToken} onCreateAccount={leaveShared} />;
+    }
+
     // If logged in - show navigation + workspace
     if (isLoggedIn) {
         return (

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { FiPlus, FiEdit2, FiTrash2, FiFolder, FiGrid, FiX, FiAlertCircle, FiFileText, FiBook } from "react-icons/fi";
+import { FiPlus, FiEdit2, FiTrash2, FiFolder, FiGrid, FiX, FiAlertCircle, FiFileText, FiBook, FiShare2 } from "react-icons/fi";
+import ShareDialog from "./ShareDialog";
 import { createWorkspace, getWorkspaces, deleteWorkspace, updateWorkspace, getWorkspace } from "../api/workspaceApi";
 import { errorMessage } from "../api/client";
 import "../styles/workspace.css";
@@ -35,6 +36,7 @@ function WorkspaceManager() {
     const [showDocuments, setShowDocuments] = useState(false);
     const [showReader, setShowReader] = useState(false);
     const [selectedPaper, setSelectedPaper] = useState(null);
+    const [showShare, setShowShare] = useState(false);
     
     // Document Viewer States
     const [showDocumentViewer, setShowDocumentViewer] = useState(false);
@@ -477,6 +479,13 @@ function WorkspaceManager() {
                             >
                                 <FiFileText /> Documents
                             </button>
+                            <button
+                                className={`nav-btn ${selectedWorkspace?.share_token ? 'active' : ''}`}
+                                onClick={() => setShowShare(true)}
+                                title="Share a read-only link to this workspace"
+                            >
+                                <FiShare2 /> {selectedWorkspace?.share_token ? 'Shared' : 'Share'}
+                            </button>
                             <button 
                                 className="nav-btn back"
                                 onClick={handleBackToWorkspaces}
@@ -484,6 +493,14 @@ function WorkspaceManager() {
                                 Back to Workspaces
                             </button>
                         </div>
+
+                        {showShare && selectedWorkspace && (
+                            <ShareDialog
+                                workspace={{ ...selectedWorkspace, _id: selectedWorkspaceId }}
+                                onClose={() => setShowShare(false)}
+                                onChanged={() => getWorkspace(selectedWorkspaceId).then(setSelectedWorkspace).catch(() => {})}
+                            />
+                        )}
 
                         <PaperDashboard 
                             workspaceId={selectedWorkspaceId} 
@@ -562,8 +579,13 @@ function WorkspaceManager() {
                         {workspaces.length === 0 ? (
                             <div className="empty-state">
                                 <div className="empty-icon"><FiFolder size={48} /></div>
-                                <h3>No workspaces yet</h3>
-                                <p>Create your first workspace to get started</p>
+                                <h3>Welcome! Start in three steps</h3>
+                                <ol className="first-steps">
+                                    <li><strong>Create a workspace</strong> above, one per thesis, course or project.</li>
+                                    <li><strong>Add papers:</strong> open it, then search arXiv or upload PDFs.</li>
+                                    <li><strong>Read and take notes:</strong> your page is saved, and notes can be exported.</li>
+                                </ol>
+                                <a className="demo-link" href="#/shared/demo">Or look at an example workspace first →</a>
                             </div>
                         ) : (
                             <div className="workspace-grid">

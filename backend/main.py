@@ -17,6 +17,7 @@ from routes.documents import router as documents_router
 from routes.feedback import router as feedback_router
 from routes.paper import router as paper_router
 from routes.reading import router as reading_router
+from routes.sharing import router as sharing_router
 from routes.topics import router as topics_router
 from routes.workspace import router as workspace_router
 
@@ -33,6 +34,7 @@ async def lifespan(app: FastAPI):
         await workspace_collection.create_index("owner_id")
         await file_collection.create_index("owner_id")
         await topic_collection.create_index([("workspace_id", 1), ("topic", 1)])
+        await workspace_collection.create_index("share_token", sparse=True)
     except Exception:
         logger.exception("Could not create database indexes")
     yield
@@ -54,6 +56,7 @@ app.include_router(reading_router)
 app.include_router(topics_router)
 app.include_router(documents_router)
 app.include_router(feedback_router)
+app.include_router(sharing_router)
 
 
 @app.get("/")

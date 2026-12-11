@@ -2,7 +2,7 @@
 
 A web app for keeping research papers and documents in one place. Group them into workspaces, search inside every PDF at once, and pick up reading where you left off.
 
-**Try it:** https://fardinabdullah.github.io/cse_309_project/ (create an account to start). The server is on a free plan. A scheduled job visits it every 10 minutes to keep it awake, but if it has fallen asleep the first visit can take up to a minute.
+**Try it:** https://fardinabdullah.github.io/cse_309_project/ (create an account to start), or [open the demo workspace](https://fardinabdullah.github.io/cse_309_project/#/shared/demo) without signing up. The server is on a free plan. A scheduled job visits it every 10 minutes to keep it awake, but if it has fallen asleep the first visit can take up to a minute.
 
 ![A workspace showing paper counts, years, first authors and topics rated by difficulty](docs/screenshot.jpg)
 
@@ -20,6 +20,7 @@ A web app for keeping research papers and documents in one place. Group them int
 - **Documents:** store other files, and preview PDFs, images and text.
 - **Accounts:** each workspace is private to its owner. You can change your password or delete your account and everything in it.
 - **Safeguards:** sign-in pauses after repeated wrong passwords, the same file isn't stored twice in a workspace, and each account has 100 MB of storage.
+- **Sharing:** create a read-only link to a workspace for a supervisor or study group. They see the papers, PDFs, progress and notes without an account, and you can turn the link off at any time.
 - **Feedback:** the Feedback button sends ideas and problem reports straight to the project's database.
 
 ## How it's built
@@ -81,7 +82,7 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use an in-memory database. They cover sign-in and forged tokens, access between users, uploads, search, saved progress, topics, editing, notes, arXiv and DOI import, and the account and storage safeguards.
+The tests use an in-memory database. They cover sign-in and forged tokens, access between users, share links and the demo, uploads, search, saved progress, topics, editing, notes, arXiv and DOI import, and the account and storage safeguards.
 
 ## Known limitations
 
