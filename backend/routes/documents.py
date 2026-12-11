@@ -21,8 +21,12 @@ async def upload_document(
     description: str = Form(""),
     current_user=Depends(get_current_user),
 ):
-    await get_owned_workspace(workspace_id, current_user)
+    workspace = await get_owned_workspace(workspace_id, current_user)
     content = await files.read_upload(file)
+    fresh, _ = await files.accept_new([(content, file.filename)], workspace.get("documents", []),
+                                      current_user["user_id"])
+    if not fresh:
+        raise files.already_added(file.filename)
     document = await build_document(content, file.filename, current_user["user_id"], name, description)
     await workspace_collection.update_one(
         owned_by(workspace_id, current_user), {"$push": {"documents": document}}
@@ -36,13 +40,20 @@ async def bulk_upload_documents(
     workspace_id: str = Form(...),
     current_user=Depends(get_current_user),
 ):
-    await get_owned_workspace(workspace_id, current_user)
+    files.check_count(uploads)
+    workspace = await get_owned_workspace(workspace_id, current_user)
     contents = [(await files.read_upload(f), f.filename) for f in uploads]
-    documents = [await build_document(c, name, current_user["user_id"]) for c, name in contents]
-    await workspace_collection.update_one(
-        owned_by(workspace_id, current_user), {"$push": {"documents": {"$each": documents}}}
-    )
-    return {"message": f"Uploaded {len(documents)} documents", "documents": documents}
+    fresh, skipped = await files.accept_new(contents, workspace.get("documents", []),
+                                            current_user["user_id"])
+    documents = [await build_document(c, name, current_user["user_id"]) for c, name in fresh]
+    if documents:
+        await workspace_collection.update_one(
+            owned_by(workspace_id, current_user), {"$push": {"documents": {"$each": documents}}}
+        )
+    message = f"Uploaded {len(documents)} documents"
+    if skipped:
+        message += f". Skipped {len(skipped)} already in this workspace: {', '.join(skipped)}"
+    return {"message": message, "documents": documents, "skipped": skipped}
 
 
 @router.get("/{workspace_id}")

@@ -1,10 +1,17 @@
 import logging
 import os
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 
-from database.mongodb import client
+from database.mongodb import (
+    client,
+    file_collection,
+    topic_collection,
+    user_collection,
+    workspace_collection,
+)
 from routes.auth import router as auth_router
 from routes.documents import router as documents_router
 from routes.paper import router as paper_router
@@ -16,7 +23,21 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_ORIGINS = "http://localhost:5173,http://127.0.0.1:5173,https://fardinabdullah.github.io"
 
-app = FastAPI(title="Smart Workspace Manager API")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Indexes keep look-ups fast as data grows. A failure here shouldn't stop the
+    # server: it can still answer, and /health reports the database problem.
+    try:
+        await user_collection.create_index("email")
+        await workspace_collection.create_index("owner_id")
+        await file_collection.create_index("owner_id")
+        await topic_collection.create_index([("workspace_id", 1), ("topic", 1)])
+    except Exception:
+        logger.exception("Could not create database indexes")
+    yield
+
+
+app = FastAPI(title="Smart Workspace Manager API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

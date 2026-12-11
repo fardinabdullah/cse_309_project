@@ -15,6 +15,7 @@ from services.paper_service import (
     parse_arxiv_id,
     read_pages,
     search_across_papers,
+    search_arxiv,
 )
 from utils import files
 from utils.auth_dependency import get_current_user
@@ -65,8 +66,12 @@ async def upload_paper(
     workspace_id: str = Form(...),
     current_user=Depends(get_current_user),
 ):
-    await get_owned_workspace(workspace_id, current_user)
-    paper = await build_paper(await read_pdf(file), file.filename, current_user["user_id"])
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    fresh, _ = await files.accept_new([(await read_pdf(file), file.filename)],
+                                      workspace.get("papers", []), current_user["user_id"])
+    if not fresh:
+        raise files.already_added(file.filename)
+    paper = await build_paper(*fresh[0], current_user["user_id"])
     await add_papers(workspace_id, current_user, [paper])
     return {"message": "Paper uploaded successfully", "paper": paper}
 
@@ -77,11 +82,17 @@ async def bulk_upload_papers(
     workspace_id: str = Form(...),
     current_user=Depends(get_current_user),
 ):
-    await get_owned_workspace(workspace_id, current_user)
+    files.check_count(uploads)
+    workspace = await get_owned_workspace(workspace_id, current_user)
     contents = [(await read_pdf(f), f.filename) for f in uploads]
-    papers = [await build_paper(c, name, current_user["user_id"]) for c, name in contents]
-    await add_papers(workspace_id, current_user, papers)
-    return {"message": f"Uploaded {len(papers)} papers", "papers": papers}
+    fresh, skipped = await files.accept_new(contents, workspace.get("papers", []), current_user["user_id"])
+    papers = [await build_paper(c, name, current_user["user_id"]) for c, name in fresh]
+    if papers:
+        await add_papers(workspace_id, current_user, papers)
+    message = f"Uploaded {len(papers)} papers"
+    if skipped:
+        message += f". Skipped {len(skipped)} already in this workspace: {', '.join(skipped)}"
+    return {"message": message, "papers": papers, "skipped": skipped}
 
 
 def check_not_already_added(workspace: dict, field: str, value: str) -> None:
@@ -100,8 +111,12 @@ async def import_from_arxiv(
     check_not_already_added(workspace, "arxiv_id", arxiv_id)
     details, content = await fetch_arxiv(arxiv_id)
     files.check_size(content)
-    paper = await build_paper(content, f"{arxiv_id.replace('/', '_')}.pdf",
-                              current_user["user_id"], details)
+    filename = f"{arxiv_id.replace('/', '_')}.pdf"
+    fresh, _ = await files.accept_new([(content, filename)], workspace.get("papers", []),
+                                      current_user["user_id"])
+    if not fresh:
+        raise files.already_added(filename)
+    paper = await build_paper(content, filename, current_user["user_id"], details)
     await add_papers(workspace_id, current_user, [paper])
     return {"message": "Paper imported from arXiv", "paper": paper}
 
@@ -245,3 +260,17 @@ async def delete_paper(
 async def get_dashboard(workspace_id: str, current_user=Depends(get_current_user)):
     workspace = await get_owned_workspace(workspace_id, current_user)
     return calculate_dashboard_stats(workspace.get("papers", []))
+
+
+@router.get("/arxiv/search")
+async def search_arxiv_papers(
+    query: str = Query(..., min_length=2, max_length=200),
+    workspace_id: str = Query(...),
+    current_user=Depends(get_current_user),
+):
+    workspace = await get_owned_workspace(workspace_id, current_user)
+    added = {p.get("arxiv_id") for p in workspace.get("papers", []) if p.get("arxiv_id")}
+    results = await search_arxiv(query)
+    for result in results:
+        result["already_added"] = result["arxiv_id"] in added
+    return {"query": query, "results": results}

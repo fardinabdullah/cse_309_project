@@ -73,3 +73,17 @@ export const download = (filename, text) => {
 };
 
 export const STATUS_LABELS = { to_read: "To read", reading: "Reading", done: "Done" };
+
+// Notes as Markdown, grouped by paper, for pasting into a write-up or notebook
+export const notesToMarkdown = (papers) =>
+    papers
+        .filter((paper) => (paper.notes || []).length)
+        .map((paper) => {
+            const heading = `## ${known(paper.title) || paper.filename || "Untitled"}`;
+            const source = [known(paper.authors), known(paper.year)].filter(Boolean).join(", ");
+            const notes = paper.notes
+                .map((note) => `- ${note.page ? `(p. ${note.page}) ` : ""}${note.text.replace(/\n+/g, " ")}`)
+                .join("\n");
+            return `${heading}\n${source ? `*${source}*\n` : ""}\n${notes}`;
+        })
+        .join("\n\n") + "\n";

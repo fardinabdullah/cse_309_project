@@ -7,3 +7,14 @@ export const login = async (credentials) => {
     localStorage.setItem("token", data.access_token);
     return data;
 };
+
+export const getMe = async () => (await api.get("/auth/me")).data;
+
+export const changePassword = async (currentPassword, newPassword) =>
+    (await api.post("/auth/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+    })).data;
+
+export const deleteAccount = async (password) =>
+    (await api.post("/auth/delete-account", { password })).data;

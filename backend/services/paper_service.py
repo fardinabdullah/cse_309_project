@@ -185,6 +185,47 @@ def parse_arxiv_id(text: str) -> str:
     return match.group(1) + (match.group(2) or "")
 
 
+def parse_arxiv_entry(entry: ET.Element, arxiv_id: str | None = None) -> dict:
+    def text(path):
+        found = entry.find(path, ATOM)
+        return " ".join(found.text.split()) if found is not None and found.text else ""
+
+    authors = [" ".join(a.text.split()) for a in entry.findall("a:author/a:name", ATOM)]
+    if len(authors) > 5:
+        authors = authors[:5] + ["et al."]
+    # The entry id is a link such as http://arxiv.org/abs/2311.12098v2
+    arxiv_id = arxiv_id or re.sub(r"v\d+$", "", text("a:id").split("/abs/")[-1])
+    category = entry.find("arxiv:primary_category", ATOM)
+    details = {
+        "title": text("a:title"),
+        "authors": ", ".join(authors) or "Unknown",
+        "year": text("a:published")[:4] or "Unknown",
+        "journal": text("arxiv:journal_ref") or f"arXiv:{arxiv_id}" + (
+            f" [{category.get('term')}]" if category is not None else ""),
+        "arxiv_id": arxiv_id,
+        "abstract": text("a:summary"),
+    }
+    if text("arxiv:doi"):
+        details["doi"] = text("arxiv:doi")
+    return details
+
+
+async def search_arxiv(query: str, limit: int = 10) -> list[dict]:
+    """Find papers on arXiv whose title, abstract or authors match the words."""
+    words = " AND ".join(f"all:{word}" for word in re.findall(r"[\w-]+", query)[:8])
+    if not words:
+        raise HTTPException(status_code=400, detail="Type some words to search for")
+    try:
+        async with httpx.AsyncClient(timeout=30, headers=ARXIV_HEADERS) as client:
+            response = await client.get("https://export.arxiv.org/api/query", params={
+                "search_query": words, "max_results": limit, "sortBy": "relevance"})
+        root = ET.fromstring(response.text)
+    except (httpx.HTTPError, ET.ParseError):
+        raise HTTPException(status_code=502, detail="arXiv did not respond. Try again later.")
+    return [parse_arxiv_entry(entry) for entry in root.findall("a:entry", ATOM)
+            if entry.find("a:title", ATOM) is not None]
+
+
 async def fetch_arxiv(arxiv_id: str) -> tuple[dict, bytes]:
     """Get a paper's details from the arXiv API, and its PDF."""
     try:
@@ -199,25 +240,5 @@ async def fetch_arxiv(arxiv_id: str) -> tuple[dict, bytes]:
     if pdf.status_code != 200 or b"%PDF-" not in pdf.content[:1024]:
         raise HTTPException(status_code=502, detail="Could not download the PDF from arXiv")
 
-    def text(path):
-        found = entry.find(path, ATOM)
-        return " ".join(found.text.split()) if found is not None and found.text else ""
-
-    authors = [" ".join(a.text.split()) for a in entry.findall("a:author/a:name", ATOM)]
-    if len(authors) > 5:
-        authors = authors[:5] + ["et al."]
-    category = entry.find("arxiv:primary_category", ATOM)
-    journal = text("arxiv:journal_ref") or f"arXiv:{arxiv_id}" + (
-        f" [{category.get('term')}]" if category is not None else "")
-    details = {
-        "title": text("a:title"),
-        "authors": ", ".join(authors) or "Unknown",
-        "year": text("a:published")[:4] or "Unknown",
-        "journal": journal,
-        "arxiv_id": arxiv_id,
-        "abstract": text("a:summary"),
-    }
-    doi = text("arxiv:doi")
-    if doi:
-        details["doi"] = doi
+    details = parse_arxiv_entry(entry, arxiv_id)
     return details, pdf.content

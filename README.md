@@ -9,16 +9,17 @@ A web app for keeping research papers and documents in one place. Group them int
 ## What it does
 
 - **Papers:** upload PDFs one at a time or in bulk. The app makes a best guess at the title, authors, year and sections, and you can correct them.
-- **arXiv import:** paste an arXiv id or link to add the paper with its PDF, title, authors and abstract.
+- **arXiv:** search arXiv by keywords, or paste an id or link, to add a paper with its PDF, title, authors and abstract.
 - **DOI import:** add a paper's details from Crossref. This doesn't download the PDF.
 - **Organise:** mark papers as to read, reading or done, star them, tag them, and filter or sort the list.
 - **Notes:** write notes on a paper, optionally linked to a page.
-- **Citations:** copy a paper's APA or BibTeX citation, or export a workspace as a `.bib` file.
+- **Citations and export:** copy a paper's APA or BibTeX citation, export a workspace as a `.bib` file, and export notes as Markdown.
 - **Search:** find text across all the PDFs in a workspace, or inside one paper.
 - **Reading progress:** saves your page, shows which sections you've finished, and jumps to a section.
 - **Topics:** rate topics as hard, moderate or easy, and find the papers behind each one.
 - **Documents:** store other files, and preview PDFs, images and text.
-- **Accounts:** each workspace is private to its owner.
+- **Accounts:** each workspace is private to its owner. You can change your password or delete your account and everything in it.
+- **Safeguards:** sign-in pauses after repeated wrong passwords, the same file isn't stored twice in a workspace, and each account has 100 MB of storage.
 
 ## How it's built
 
@@ -79,11 +80,12 @@ pip install -r requirements-dev.txt
 python -m pytest
 ```
 
-The tests use an in-memory database. They cover sign-in and forged tokens, access between users, uploads, search, saved progress, topics, editing, notes, and arXiv and DOI import.
+The tests use an in-memory database. They cover sign-in and forged tokens, access between users, uploads, search, saved progress, topics, editing, notes, arXiv and DOI import, and the account and storage safeguards.
 
 ## Known limitations
 
-- Uploaded files are stored in MongoDB, so they survive server restarts. Each file can be up to 15 MB, and a free MongoDB Atlas database holds 512 MB in total.
+- Uploaded files are stored in MongoDB, so they survive server restarts. Each file can be up to 15 MB, each account up to 100 MB, and a free MongoDB Atlas database holds 512 MB in total.
+- There is no password reset by email yet, because the app doesn't send email.
 - Title, author and section detection uses simple text rules, so unusual layouts can be read wrongly.
 - Scanned PDFs without a text layer can't be searched.
 

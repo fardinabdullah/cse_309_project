@@ -5,7 +5,7 @@ import {
 } from 'react-icons/fi';
 import { deletePaper, updatePaper } from '../../api/paperApi';
 import { errorMessage } from '../../api/client';
-import { STATUS_LABELS, download, toBibtex } from '../../utils/citations';
+import { STATUS_LABELS, download, notesToMarkdown, toBibtex } from '../../utils/citations';
 import { CiteDialog, PaperEditor } from './PaperDialogs';
 
 const FILTERS = [['all', 'All'], ...Object.entries(STATUS_LABELS), ['favorite', 'Starred']];
@@ -82,6 +82,13 @@ function PaperList({ papers, workspaceId, workspaceName, onPaperDeleted, onPaper
         download(`${name}.bib`, visible.map(toBibtex).join('\n\n') + '\n');
     };
 
+    const notedPapers = visible.filter((p) => (p.notes || []).length);
+
+    const exportNotes = () => {
+        const name = (workspaceName || 'papers').replace(/[^\w-]+/g, '_');
+        download(`${name}-notes.md`, `# Notes: ${workspaceName || 'papers'}\n\n${notesToMarkdown(notedPapers)}`);
+    };
+
     if (!papers || papers.length === 0) {
         return (
             <div className="paper-list-empty">
@@ -95,10 +102,16 @@ function PaperList({ papers, workspaceId, workspaceName, onPaperDeleted, onPaper
         <div className="paper-list">
             <div className="paper-list-header">
                 <h3>Research Papers ({papers.length})</h3>
-                <button className="export-btn" onClick={exportBibtex} disabled={!visible.length}
-                        title="Download the papers shown below as a BibTeX file">
-                    <FiDownload /> Export BibTeX
-                </button>
+                <div className="nav-actions">
+                    <button className="export-btn" onClick={exportNotes} disabled={!notedPapers.length}
+                            title="Download the notes on the papers shown below as Markdown">
+                        <FiDownload /> Export notes
+                    </button>
+                    <button className="export-btn" onClick={exportBibtex} disabled={!visible.length}
+                            title="Download the papers shown below as a BibTeX file">
+                        <FiDownload /> Export BibTeX
+                    </button>
+                </div>
             </div>
 
             <div className="paper-toolbar">

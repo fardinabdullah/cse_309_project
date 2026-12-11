@@ -588,3 +588,163 @@
 .paper-meta svg {
     margin-top: 2px;
 }
+
+/* Account */
+.account-summary p {
+    margin: 2px 0;
+    color: #e2e8f0 !important;
+    font-size: 14px;
+}
+
+.storage-bar {
+    height: 6px;
+    margin: 12px 0 6px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.08);
+    overflow: hidden;
+}
+
+.storage-bar div {
+    height: 100%;
+    background: linear-gradient(90deg, #3b82f6, #a855f7);
+}
+
+.account-section {
+    margin-top: 18px;
+    padding-top: 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.account-section h4 {
+    margin: 0;
+    color: #f1f5f9 !important;
+    font-size: 15px;
+}
+
+.danger-zone h4 {
+    color: #fca5a5 !important;
+}
+
+.dialog-actions button.danger {
+    background: #dc2626;
+}
+
+.nav-actions {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+.account-btn {
+    padding: 8px 16px;
+    border-radius: 8px;
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    background: rgba(59, 130, 246, 0.12);
+    color: #bfdbfe !important;
+    cursor: pointer;
+    font-size: 14px;
+    font-family: Inter, sans-serif;
+}
+
+.account-btn:hover {
+    background: rgba(59, 130, 246, 0.25);
+}
+
+/* arXiv search results */
+.arxiv-results {
+    list-style: none;
+    padding: 0;
+    margin: 14px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 420px;
+    overflow: auto;
+}
+
+.arxiv-results li {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 12px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.arxiv-results .result-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.arxiv-results h5 {
+    margin: 0 0 4px;
+    color: #f1f5f9 !important;
+    font-size: 14px;
+    line-height: 1.35;
+}
+
+.arxiv-results p {
+    margin: 2px 0;
+    color: #94a3b8 !important;
+    font-size: 12.5px;
+    line-height: 1.45;
+}
+
+.arxiv-results a {
+    color: #93c5fd !important;
+}
+
+.arxiv-results button {
+    padding: 6px 14px;
+    border-radius: 8px;
+    border: none;
+    background: #3b82f6;
+    color: white !important;
+    cursor: pointer;
+    font-size: 13px;
+    white-space: nowrap;
+    font-family: inherit;
+}
+
+.arxiv-results button:disabled {
+    background: rgba(255, 255, 255, 0.08);
+    color: #94a3b8 !important;
+    cursor: default;
+}
+
+.upload-hint {
+    color: #94a3b8 !important;
+    font-size: 12.5px;
+    margin: 8px 0 0;
+}
+
+.notes-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.notes-header h3 {
+    margin: 0 !important;
+}
+
+@media (max-width: 600px) {
+    .paper-card .paper-info {
+        flex: 1 1 calc(100% - 60px);
+    }
+
+    .paper-card .paper-actions {
+        order: 3;
+        width: 100%;
+        justify-content: flex-end;
+        padding-top: 8px;
+        border-top: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .arxiv-results li {
+        flex-direction: column;
+    }
+}

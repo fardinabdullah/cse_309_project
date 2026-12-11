@@ -18,7 +18,7 @@ import {
     addNote, deleteNote, getPaperFile, getProgress, saveProgress, searchInPaper, updatePaper,
 } from '../../api/paperApi';
 import { errorMessage } from '../../api/client';
-import { STATUS_LABELS } from '../../utils/citations';
+import { STATUS_LABELS, download, notesToMarkdown } from '../../utils/citations';
 
 function PaperReader({ paper, workspaceId, onBack }) {
     const paperId = paper.file_id;
@@ -342,7 +342,15 @@ function PaperReader({ paper, workspaceId, onBack }) {
 
             {/* Notes */}
             <div className="notes-section">
-                <h3><FiMessageSquare /> Notes ({notes.length})</h3>
+                <div className="notes-header">
+                    <h3><FiMessageSquare /> Notes ({notes.length})</h3>
+                    {notes.length > 0 && (
+                        <button className="export-btn"
+                                onClick={() => download('notes.md', notesToMarkdown([{ ...paper, notes }]))}>
+                            Export as Markdown
+                        </button>
+                    )}
+                </div>
                 <form className="note-form" onSubmit={saveNote}>
                     <textarea
                         placeholder="Write a note, a question or a quote..."

@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { errorMessage } from '../../api/client';
 import { FiUpload, FiFile, FiLink, FiX, FiGlobe } from 'react-icons/fi';
-import { uploadPaper, bulkUploadPapers, importFromDOI, importFromArxiv } from '../../api/paperApi';
+import { uploadPaper, bulkUploadPapers, importFromDOI, importFromArxiv, searchArxiv } from '../../api/paperApi';
+
+// An arXiv id or link, such as 2311.12098, arXiv:2311.12098v2 or astro-ph/0601001
+const ARXIV_ID = /^\s*(arxiv:\s*)?(\d{4}\.\d{4,5}|[a-z-]+(\.[a-z]{2})?\/\d{7})(v\d+)?\s*$|arxiv\.org\/(abs|pdf)\//i;
 
 function PaperUpload({ workspaceId, onUploadComplete }) {
     const [files, setFiles] = useState([]);
     const [doi, setDoi] = useState('');
     const [arxivId, setArxivId] = useState('');
+    const [arxivResults, setArxivResults] = useState(null);
+    const [importingId, setImportingId] = useState(null);
     const [isUploading, setIsUploading] = useState(false);
     const [uploadType, setUploadType] = useState('file');
     const [message, setMessage] = useState('');
@@ -55,18 +60,41 @@ function PaperUpload({ workspaceId, onUploadComplete }) {
         }
     };
 
-    const handleArxivImport = async () => {
-        if (!arxivId.trim()) return;
+    const isArxivId = ARXIV_ID.test(arxivId);
+
+    const importArxiv = async (id) => {
+        setImportingId(id);
         setIsUploading(true);
         setMessage('');
-
         try {
-            const response = await importFromArxiv(workspaceId, arxivId);
+            const response = await importFromArxiv(workspaceId, id);
             setMessage(`Imported "${response.paper.title}" with its PDF`);
-            setArxivId('');
+            setArxivResults((results) => results?.map((r) =>
+                r.arxiv_id === response.paper.arxiv_id ? { ...r, already_added: true } : r));
+            if (isArxivId) setArxivId('');
             if (onUploadComplete) onUploadComplete(response);
         } catch (error) {
             setMessage(`arXiv import failed: ${errorMessage(error, 'Please try again.')}`);
+        } finally {
+            setIsUploading(false);
+            setImportingId(null);
+        }
+    };
+
+    const handleArxiv = async () => {
+        if (!arxivId.trim()) return;
+        if (isArxivId) {
+            importArxiv(arxivId);
+            return;
+        }
+        setIsUploading(true);
+        setMessage('');
+        try {
+            const { results } = await searchArxiv(workspaceId, arxivId);
+            setArxivResults(results);
+            if (!results.length) setMessage('No arXiv papers matched those words.');
+        } catch (error) {
+            setMessage(`arXiv search failed: ${errorMessage(error, 'Please try again.')}`);
         } finally {
             setIsUploading(false);
         }
@@ -92,17 +120,42 @@ function PaperUpload({ workspaceId, onUploadComplete }) {
             </div>
 
             {uploadType === 'arxiv' ? (
-                <div className="doi-input">
-                    <input
-                        type="text"
-                        placeholder="arXiv id or link, e.g. 2311.12098"
-                        value={arxivId}
-                        onChange={(e) => setArxivId(e.target.value)}
-                        onKeyDown={(e) => e.key === 'Enter' && handleArxivImport()}
-                    />
-                    <button onClick={handleArxivImport} disabled={!arxivId.trim() || isUploading}>
-                        {isUploading ? 'Importing...' : 'Import with PDF'}
-                    </button>
+                <div>
+                    <div className="doi-input">
+                        <input
+                            type="text"
+                            placeholder="Search words, or an arXiv id or link such as 2311.12098"
+                            value={arxivId}
+                            onChange={(e) => setArxivId(e.target.value)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleArxiv()}
+                        />
+                        <button onClick={handleArxiv} disabled={!arxivId.trim() || isUploading}>
+                            {isUploading && !importingId ? 'Searching...'
+                                : isArxivId ? (isUploading ? 'Importing...' : 'Import with PDF') : 'Search arXiv'}
+                        </button>
+                    </div>
+                    <p className="upload-hint">
+                        Paste an id to import it straight away, or type words to search titles, abstracts and authors.
+                    </p>
+                    {arxivResults && arxivResults.length > 0 && (
+                        <ul className="arxiv-results">
+                            {arxivResults.map((result) => (
+                                <li key={result.arxiv_id}>
+                                    <div className="result-info">
+                                        <h5>{result.title}</h5>
+                                        <p>{result.authors} · {result.year} · <a href={`https://arxiv.org/abs/${result.arxiv_id}`}
+                                            target="_blank" rel="noreferrer">{result.arxiv_id}</a></p>
+                                        <p>{result.abstract.length > 260 ? `${result.abstract.slice(0, 260)}...` : result.abstract}</p>
+                                    </div>
+                                    <button onClick={() => importArxiv(result.arxiv_id)}
+                                            disabled={result.already_added || isUploading}>
+                                        {result.already_added ? 'Added'
+                                            : importingId === result.arxiv_id ? 'Importing...' : 'Import'}
+                                    </button>
+                                </li>
+                            ))}
+                        </ul>
+                    )}
                 </div>
             ) : uploadType === 'doi' ? (
                 <div className="doi-input">

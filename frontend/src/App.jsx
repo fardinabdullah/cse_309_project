@@ -3,11 +3,13 @@ import WorkspaceManager from "./components/WorkspaceManager";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
 import ServerStatus from "./components/ServerStatus";
+import AccountDialog from "./components/AccountDialog";
 
 function App() {
     const [isLoggedIn, setIsLoggedIn] = useState(
         !!localStorage.getItem("token")
     );
+    const [showAccount, setShowAccount] = useState(false);
     const [page, setPage] = useState(
         localStorage.getItem("token")
             ? "workspace"
@@ -28,6 +30,7 @@ function App() {
     };
 
     const logout = () => {
+        setShowAccount(false);
         localStorage.removeItem("token");
         setIsLoggedIn(false);
         setPage("login");
@@ -71,6 +74,10 @@ function App() {
                     }}>
                         Smart Workspace
                     </span>
+                    <div className="nav-actions">
+                    <button className="account-btn" onClick={() => setShowAccount(true)}>
+                        Account
+                    </button>
                     <button 
                         onClick={logout}
                         style={{
@@ -93,7 +100,11 @@ function App() {
                     >
                         Logout
                     </button>
+                    </div>
                 </nav>
+                {showAccount && (
+                    <AccountDialog onClose={() => setShowAccount(false)} onDeleted={logout} />
+                )}
                 <div style={{ flex: 1, overflow: 'auto' }}>
                     <WorkspaceManager />
                 </div>

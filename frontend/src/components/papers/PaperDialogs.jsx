@@ -4,7 +4,7 @@ import { updatePaper } from '../../api/paperApi';
 import { errorMessage } from '../../api/client';
 import { STATUS_LABELS, toApa, toBibtex } from '../../utils/citations';
 
-function Dialog({ title, onClose, children }) {
+export function Dialog({ title, onClose, children }) {
     useEffect(() => {
         const onKey = (e) => e.key === 'Escape' && onClose();
         window.addEventListener('keydown', onKey);

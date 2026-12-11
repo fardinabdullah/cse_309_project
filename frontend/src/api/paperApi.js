@@ -65,3 +65,6 @@ export const addNote = async (workspaceId, paperId, text, page) =>
 
 export const deleteNote = async (workspaceId, paperId, noteId) =>
     (await api.delete(`/papers/${paperId}/notes/${noteId}`, { params: { workspace_id: workspaceId } })).data;
+
+export const searchArxiv = async (workspaceId, query) =>
+    (await api.get("/papers/arxiv/search", { params: { query, workspace_id: workspaceId } })).data;

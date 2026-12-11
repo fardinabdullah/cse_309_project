@@ -1,7 +1,7 @@
 import httpx
 import pytest
 
-from conftest import PAPER, stored
+from conftest import PAPER, make_pdf, stored
 from services import paper_service
 
 
@@ -48,7 +48,7 @@ def test_a_file_that_is_not_a_pdf_is_rejected(api, user, workspace):
 
 def test_bulk_upload_and_delete(api, user, workspace):
     response = api.post("/papers/upload/bulk", data={"workspace_id": workspace}, headers=user,
-                        files=[("files", ("a.pdf", PAPER)), ("files", ("b.pdf", PAPER))])
+                        files=[("files", ("a.pdf", make_pdf(["First"]))), ("files", ("b.pdf", make_pdf(["Second"])))])
     ids = [p["file_id"] for p in response.json()["papers"]]
     assert stored(ids) == (2, 2)
 
